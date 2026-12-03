@@ -42,3 +42,6 @@ orchestration = [
     "dagster>=1.13.31",
     "dagster-webserver>=1.13.31",
 ]
+
+[tool.dagster]
+module_name = "steam_data_platform.orchestration.definitions"

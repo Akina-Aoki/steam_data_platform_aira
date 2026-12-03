@@ -1,0 +1,6 @@
+# Dagster instance settings. Dagster reads this file from the DAGSTER_HOME folder.
+
+# Only one run at a time. A second run waits in the queue until the first is done.
+concurrency:
+  runs:
+    max_concurrent_runs: 1

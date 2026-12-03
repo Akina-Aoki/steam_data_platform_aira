@@ -3,7 +3,7 @@
 import dagster as dg
 import pytest
 
-from steam_data_platform.orchestration import ops
+from steam_data_platform.orchestration import definitions, ops
 
 
 class FakeLoadInfo:
@@ -87,3 +87,25 @@ def test_dbt_build_fails_when_dbt_fails(patch_run):
 
     with pytest.raises(dg.Failure):
         ops.dbt_build(dg.build_op_context())
+
+
+def test_job_runs_dbt_after_a_good_load(monkeypatch, patch_run):
+    """The whole job with fakes: a good load, then dbt build runs once."""
+    monkeypatch.setattr(ops, "run_steam_pipeline", lambda: FakeLoadInfo())
+    calls = patch_run(FakeCompleted())
+
+    result = definitions.hourly_steam_job.execute_in_process()
+
+    assert result.success
+    assert len(calls) == 1
+
+
+def test_job_skips_dbt_when_the_load_failed(monkeypatch, patch_run):
+    """The whole job with fakes: a failed load, so dbt build must NOT run."""
+    monkeypatch.setattr(ops, "run_steam_pipeline", lambda: FakeLoadInfo(fail=True))
+    calls = patch_run(FakeCompleted())
+
+    result = definitions.hourly_steam_job.execute_in_process(raise_on_error=False)
+
+    assert not result.success
+    assert calls == []

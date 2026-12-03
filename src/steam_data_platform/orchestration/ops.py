@@ -24,7 +24,8 @@ def ingest_steam(context: dg.OpExecutionContext) -> None:
     load_info.raise_on_failed_jobs()
 
 
-@dg.op
+# "start" carries no data. It only makes this step wait for the one before it.
+@dg.op(ins={"start": dg.In(dg.Nothing)})
 def dbt_build(context: dg.OpExecutionContext) -> None:
     """Step 2: run dbt build, so the marts have the new run."""
     command = [

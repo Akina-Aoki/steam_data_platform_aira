@@ -244,3 +244,10 @@ docker-compose.override.yml
 
 # dlt local secrets
 .dlt/secrets.toml
+
+# Dagster: keep dagster.yaml, ignore the run history and logs it writes
+dagster_home/*
+!dagster_home/dagster.yaml
+
+# Dagster temporary home (made when DAGSTER_HOME is not set)
+.tmp_dagster_home_*/

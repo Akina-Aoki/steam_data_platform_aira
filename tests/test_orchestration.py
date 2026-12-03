@@ -1,4 +1,4 @@
-"""Tests for the Dagster steps. No real pipeline and no Snowflake."""
+"""Tests for the Dagster steps. No real pipeline, no real dbt and no Snowflake."""
 
 import dagster as dg
 import pytest
@@ -20,6 +20,32 @@ class FakeLoadInfo:
             raise RuntimeError("a load job failed")
 
 
+class FakeCompleted:
+    """A hand-written stand-in for what subprocess.run returns."""
+
+    def __init__(self, returncode=0, stdout="", stderr=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+@pytest.fixture
+def patch_run(monkeypatch):
+    """Return a function that makes subprocess.run answer with a fake result."""
+
+    def _patch(result: FakeCompleted) -> list[list[str]]:
+        calls: list[list[str]] = []
+
+        def fake_run(command, **kwargs):
+            calls.append(command)
+            return result
+
+        monkeypatch.setattr(ops.subprocess, "run", fake_run)
+        return calls
+
+    return _patch
+
+
 def test_ingest_checks_the_load(monkeypatch):
     """A good load: the step finishes, and the failure check was called."""
     load_info = FakeLoadInfo()
@@ -36,3 +62,28 @@ def test_ingest_fails_when_the_load_failed(monkeypatch):
 
     with pytest.raises(RuntimeError):
         ops.ingest_steam(dg.build_op_context())
+
+
+def test_dbt_project_dir_has_profiles():
+    """The folder the step points dbt to is the real dbt project."""
+    assert (ops.DBT_PROJECT_DIR / "profiles.yml").is_file()
+
+
+def test_dbt_build_runs_dbt_build(patch_run):
+    """A good dbt run: the step calls dbt build with the project folder twice."""
+    calls = patch_run(FakeCompleted(stdout="Done. PASS=1 WARN=0 ERROR=0"))
+
+    ops.dbt_build(dg.build_op_context())
+
+    folder = str(ops.DBT_PROJECT_DIR)
+    assert calls == [
+        ["dbt", "build", "--project-dir", folder, "--profiles-dir", folder]
+    ]
+
+
+def test_dbt_build_fails_when_dbt_fails(patch_run):
+    """A non-zero exit code of dbt must make the step fail."""
+    patch_run(FakeCompleted(returncode=1, stdout="1 of 1 ERROR"))
+
+    with pytest.raises(dg.Failure):
+        ops.dbt_build(dg.build_op_context())

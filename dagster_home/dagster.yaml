@@ -4,3 +4,10 @@
 concurrency:
   runs:
     max_concurrent_runs: 1
+
+# Also show the log lines of our own code (steam.py, for example the retry
+# warning after a 429) in the Dagster run log.
+python_logs:
+  managed_python_loggers:
+    - steam_data_platform
+  python_log_level: INFO

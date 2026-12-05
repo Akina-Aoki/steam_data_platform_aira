@@ -88,6 +88,58 @@ The numbers C1 to C6 are the steps in doc 15, section 4C.
 | `dagster dev` is a development tool | If it stops, the schedule stops | It is fine for the thesis. I write it as a limit. |
 | A `dbt build` that fails | The run is marked failed in Dagster | I read the dbt log in the run. A `warn` test does not fail the run. |
 
+### 5.1 The first days of runs (checked 2026-12-05)
+
+Dagster ran on my PC from 2026-12-03 12:07 to 2026-12-05 15:27. The hour is `snapshot_hour_local`, the Stockholm hour in which the run started. "Minutes" is the run time from the Dagster Runs list (minutes:seconds). "81 rows" comes from one SQL query on `fact_game_snapshot`, grouped by `load_id`. "429" is the search in the Dagster logs (see below).
+
+| Date | Hour | Started | Status | Minutes | 81 rows | 429 | Note |
+|---|---|---|---|---|---|---|---|
+| 2026-12-03 | 12 | 12:07 | Success | 22:16 | yes | not known | started by hand, its log has no `steam.py` lines |
+| 2026-12-03 | 14 | 14:00 | Success | 22:19 | yes | no | first run by the schedule |
+| 2026-12-03 to 2026-12-04 | 15 to 7 | - | no run (17 hours) | - | - | - | I shut the PC down and took it out of the house |
+| 2026-12-04 | 8 | 08:37 | Success | 22:34 | yes | no | late start: I started Dagster again |
+| 2026-12-04 | 9 | 09:00 | Success | 21:48 | yes | no | waited in the queue until 09:00:47 |
+| 2026-12-04 | 10 | 10:00 | Success | 22:04 | yes | no | |
+| 2026-12-04 | 11 to 14 | - | no run (4 hours) | - | - | - | Dagster was open, but the PC needed my password to go on. I think it slept, not checked |
+| 2026-12-04 | 15 | 15:24 | Success | 22:01 | yes | no | late start |
+| 2026-12-04 | 16 | 16:00 | Success | 21:32 | yes | no | |
+| 2026-12-04 | 17 | 17:00 | Success | 21:36 | yes | no | |
+| 2026-12-04 | 18 | 18:00 | Success | 21:45 | yes | no | |
+| 2026-12-04 | 19 | 19:00 | Success | 21:39 | yes | no | |
+| 2026-12-04 | 20 | 20:00 | Success | 21:38 | yes | no | |
+| 2026-12-04 | 21 | 21:00 | Success | 21:38 | yes | no | |
+| 2026-12-04 | 22 | 22:00 | Success | 21:38 | yes | no | |
+| 2026-12-04 | 23 | 23:00 | Success | 21:35 | yes | no | |
+| 2026-12-05 | 0 | 00:00 | Success | 21:35 | yes | no | |
+| 2026-12-05 | 1 | 01:00 | Success | 21:50 | yes | no | |
+| 2026-12-05 | 2 | 02:00 | Success | 21:27 | yes | no | |
+| 2026-12-05 | 3 | 03:00 | Success | 21:42 | yes | no | |
+| 2026-12-05 | 4 | 04:00 | Success | 21:32 | yes | no | |
+| 2026-12-05 | 5 | 05:00 | Success | 21:37 | yes | no | |
+| 2026-12-05 | 6 | 06:00 | Success | 21:34 | yes | no | |
+| 2026-12-05 | 7 | 07:00 | Success | 21:31 | yes | no | |
+| 2026-12-05 | 8 | 08:00 | Success | 21:40 | yes | no | |
+| 2026-12-05 | 9 | 09:00 | Success | 21:29 | yes | no | |
+| 2026-12-05 | 10 | 10:00 | Success | 21:44 | yes | no | |
+| 2026-12-05 | 11 to 14 | - | no run (4 hours) | - | - | - | the PC updated and restarted by itself, and Dagster does not start again after a restart |
+| 2026-12-05 | 15 | 15:05 | Success | 21:39 | yes | no | late start: I started Dagster again |
+
+**What I learned**
+
+1. All 26 runs ended Success, with 81 games each. No run failed, and none was cut.
+2. A run takes 21 to 23 minutes (21:27 to 22:34). A run that starts on the hour ends well before the next hour.
+3. One run ended after the next hour had started: the late run of 2026-12-04 08:37 ended at 09:00:41. The 09:00 run waited in the queue and started at 09:00:47. So the one-run-at-a-time limit works with the real job, not only with a test job.
+4. No 429. The 25 runs by the schedule have no retry warning at all. I searched the Dagster run logs with `grep` for `HTTP 429` and for `(attempt ` (every retry in `steam.py` writes it, also for a timeout or an HTTP 5xx). A test run with a fake 429 line was the control, and it was the only file found. The hand run of 12:07 ran before the log setting existed, so its 429 is not known. This only covers what reaches the Dagster log.
+5. After a gap, the first run was late (08:37, 15:24 and 15:05), and the older missed hours were not run later. A late run gets the hour in which it started.
+6. 25 of the 50 hours between 2026-12-03 14:00 and 2026-12-05 15:00 have no run. All of them are because of the PC (off, needing my password, or restarted after an update). None is because of a failed run.
+
+**Limits I write down**
+
+- `dagster dev` is a development tool. It does not start again by itself after a restart. While the PC is off, asleep or restarted, hours are missing, and Dagster does not run them later.
+- Windows Update can restart the PC. Starting Dagster at logon (stretch ticket X1) would help after a restart, but not when the PC sleeps.
+- The dashboard must not draw a line over a gap. It uses markers ([doc 15](15_hourly_runs_plan.md), section 6).
+- Not checked yet: the Snowflake credits of the hourly runs.
+
 ## 6. After Dagster: the dashboard and the chatbot
 
 ### 6.1 Check the numbers

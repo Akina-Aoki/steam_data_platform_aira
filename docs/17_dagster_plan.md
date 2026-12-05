@@ -1,12 +1,14 @@
-# Plan: Dagster, the Dashboard and What Comes After
+# Plan: Dagster and the Dashboard
 
-**Status (2026-11-23):** this is a plan. Nothing in it is built yet. It goes with [doc 15](15_hourly_runs_plan.md), which has the status list. Doc 15 wins if the two disagree.
+**Status (2026-12-05):** the Dagster part is done. The job runs by the schedule on my PC, and I wrote down the first days of runs (section 5.1). The dashboard is next, and it is where the project ends. It goes with [doc 15](15_hourly_runs_plan.md), which has the status list. Doc 15 wins if the two disagree.
 
-**Update 2026-11-26:** the Dagster dependency group is added (step 3). I decided that Docker, Postgres and Airflow are not part of Stage 2, and that the dashboard ends up **inside Snowflake**, built on my PC first (section 6.2). The rest of this plan is not built yet. The phases and tickets of Stage 2 are in my planning notes (`scratch/`, not in git).
+**Update 2026-11-26:** I decided that Docker, Postgres and Airflow are not part of Stage 2, and that the dashboard ends up **inside Snowflake**, built on my PC first (section 6.2).
+
+**Update 2026-12-05:** the Dagster steps in section 4 are done, except the clean-up (step 9) and the last two checks (the PC awake and the Snowflake credits). I **dropped the chatbot (RAG)**: the project stops at the Streamlit dashboards. The dashboard is not built yet, the first page is being made. The phases and tickets of Stage 2 are in my planning notes (`scratch/`, not in git).
 
 ## 1. The goal in plain words
 
-I want the pipeline to run **by itself, every hour, 24/7**, so the data keeps coming while I do other things. Then I want a **Streamlit dashboard** with numbers I have checked. After that, I want a **chatbot (RAG)** inside the same Streamlit app. That idea comes from my teacher's drawing and from the AI ops lecture.
+I want the pipeline to run **by itself, every hour, 24/7**, so the data keeps coming while I do other things. Then I want a **Streamlit dashboard** with numbers I have checked. That is where the project ends. I had thought about a chatbot (RAG) too, from my teacher's drawing and the AI ops lecture, and I dropped it on 2026-12-05.
 
 ```mermaid
 flowchart LR
@@ -16,15 +18,9 @@ flowchart LR
     R --> T
     T --> M[(Snowflake<br/>MARTS)]
     M --> S[Streamlit app<br/>dashboard<br/>first on my PC, then in Snowflake]
-    M -. later .-> DF[SQL to data frames<br/>one text per row]
-    DF -.-> V[(LanceDB<br/>vectors)]
-    V -.-> G[RAG chatbot]
-    G -.-> S
 ```
 
-The solid lines are the first part. The dotted lines are the chatbot, which comes later.
-
-**My teacher's drawing:** the pipeline and the marts are in Snowflake. The data frames, LanceDB and the RAG are in a second bracket, Azure. Dagster runs on my PC, 24/7, every hour. I cannot tell from the drawing if the Streamlit app is inside the Azure bracket. The note above it says "dashboard + RAG". My PDF picture has the Streamlit app inside Snowflake, and I follow that: I build the app on my PC first and then deploy it inside Snowflake. I do not use Azure, Terraform or Docker (decided 2026-11-26).
+**My teacher's drawing:** the pipeline and the marts are in Snowflake. The data frames, LanceDB and the RAG are in a second bracket, Azure. I dropped that part (no chatbot, 2026-12-05). Dagster runs on my PC, 24/7, every hour. I cannot tell from the drawing if the Streamlit app is inside the Azure bracket. The note above it says "dashboard + RAG", and I only build the dashboard. My PDF picture has the Streamlit app inside Snowflake, and I follow that: I build the app on my PC first and then deploy it inside Snowflake. I do not use Azure, Terraform or Docker (decided 2026-11-26). I tell my teacher about the dropped chatbot.
 
 ## 2. What I decided
 
@@ -35,8 +31,8 @@ The solid lines are the first part. The dotted lines are the chatbot, which come
 | One hour = one run | All 81 games, all five tables, never a part | [doc 15](15_hourly_runs_plan.md) |
 | The dashboard | A Streamlit app that reads the marts as `STEAM_REPORTER`. First on my PC, then inside Snowflake. | this plan, see 6.2 |
 | Where the app runs | **On my PC first, then inside Snowflake. Decided 2026-11-26.** (On 2026-11-23 I had decided on my PC only, with Snowflake as a later option.) The data and the marts stay in Snowflake. No Azure, Terraform or Docker, and no Postgres. My PDF picture has the app inside Snowflake, and the teacher's drawing shows Azure, so I tell my teacher. | see 6.2 |
-| The chatbot | Later, after Dagster and the dashboard | this plan, see 6.3 |
-| Order | Dagster, then check the numbers, then the dashboard, then the chatbot | my teacher |
+| The chatbot | **Dropped 2026-12-05.** The project stops at the Streamlit dashboards. It was my own choice and not in my PDF. | my decision |
+| Order | Dagster (done), then check the numbers, then the dashboard | my teacher |
 
 ## 3. What Dagster does here
 
@@ -61,19 +57,19 @@ The numbers C1 to C6 are the steps in doc 15, section 4C.
 
 | # | What | Files | I know it worked when |
 |---|---|---|---|
-| 1 | **Get the PC ready for 24/7.** Sleep and hibernate off, set Windows Update active hours, check the network does not go to sleep. | Windows settings | The PC is still awake after a night |
+| 1 | **Get the PC ready for 24/7.** Sleep and hibernate off, set Windows Update active hours, check the network does not go to sleep. | Windows settings | The PC is still awake after a night. **Set up on 2026-12-03 (my word). Not sure yet:** the night of 4 to 5 Dec was fine (19 runs in a row), but on 4 Dec 11:00 to 14:00 the PC needed my password, and on 5 Dec it restarted after an update. I did not check the sleep settings or the up time. |
 | 2 | **B1, check the function.** `run_steam_pipeline()` in `pipelines_steam.py` returns the load info. Dagster must call `raise_on_failed_jobs()` on it. | none | **Done on 2026-11-23** (I read the file) |
-| 3 | **C1, add Dagster.** A new dependency group `orchestration` with `dagster` and `dagster-webserver`. Look up the current versions then. | `pyproject.toml`, `uv.lock` | `uv run dagster --version` prints a version. **The group is added** (commit `c8d826a`). I have not checked the version output. |
-| 4 | **C2, write the definitions.** Two steps (ingest, then `dbt build`), one job, one schedule with the cron `0 * * * *` and the time zone `Europe/Stockholm`. The schedule starts **off**. | `src/steam_data_platform/orchestration/definitions.py` | The job and the schedule show in the Dagster web page |
-| 5 | **C3, one run at a time.** A folder for Dagster's own files (`DAGSTER_HOME`) with a `dagster.yaml` that allows one run at a time. | a `dagster_home/` folder | Two clicks on "launch" make the second run wait |
-| 6 | **C4, start it with my settings.** `uv run --env-file .env dagster dev`, with `DAGSTER_HOME` set. | none, a command | The web page opens on localhost |
-| 7 | **C5, test by hand.** Launch the job once from the web page. Check the new `load_id` has 81 rows in the four raw tables, `dbt build` passes, and the marts have the new run. **Then** turn the schedule on. | none | The check passes, and the next hour starts by itself |
-| 8 | **Watch the first 24 hours** (section 5) | none | 24 runs, or I know why one is missing |
-| 9 | **C6, clean up.** Remove the empty `orchestration/dags/.gitkeep` and `docker/.gitkeep`. Dagster does not use them, and Docker is not part of Stage 2. | those two files | They are gone |
+| 3 | **C1, add Dagster.** A new dependency group `orchestration` with `dagster` and `dagster-webserver`. Look up the current versions then. | `pyproject.toml`, `uv.lock` | `uv run dagster --version` prints a version. **Done 2026-12-03:** `dagster, version 1.13.31`. |
+| 4 | **C2, write the definitions.** Two steps (ingest, then `dbt build`), one job, one schedule with the cron `0 * * * *` and the time zone `Europe/Stockholm`. The schedule starts **off**. | `src/steam_data_platform/orchestration/definitions.py` | The job and the schedule show in the Dagster web page. **Done 2026-12-03:** the job `hourly_steam_job` (step `ingest_steam`, then `dbt_build`) and the schedule `hourly_steam_schedule`, which started off. |
+| 5 | **C3, one run at a time.** A folder for Dagster's own files (`DAGSTER_HOME`) with a `dagster.yaml` that allows one run at a time. | a `dagster_home/` folder | Two clicks on "launch" make the second run wait. **Done 2026-12-03** with a test job (the second run showed Queued), **and seen again with the real job on 2026-12-04:** the 09:00 run waited until the late 08:37 run ended. |
+| 6 | **C4, start it with my settings.** `uv run --env-file .env dagster dev`, with `DAGSTER_HOME` set. | none, a command | The web page opens on localhost. **Done 2026-12-03** (`http://127.0.0.1:3000`). `DAGSTER_HOME` is a fixed folder, so the schedule switch and the run history stay after a restart. I also added `python_logs` to `dagster.yaml`, so the log lines of `steam.py` (like a 429 retry) show in the run log. |
+| 7 | **C5, test by hand.** Launch the job once from the web page. Check the new `load_id` has 81 rows in the four raw tables, `dbt build` passes, and the marts have the new run. **Then** turn the schedule on. | none | The check passes, and the next hour starts by itself. **Done 2026-12-03:** the hand run (22:16) had 81 rows in the four raw tables and `dbt build` ended with `PASS=97 WARN=0 ERROR=0`. I turned the schedule on, and the 14:00 run started by itself. |
+| 8 | **Watch the first 24 hours** (section 5) | none | 24 runs, or I know why one is missing. **Done 2026-12-05, except the credits:** 26 runs, all Success, and every missing hour has a reason (the PC). See section 5.1. The Snowflake credits are not checked yet. |
+| 9 | **C6, clean up.** Remove the empty `orchestration/dags/.gitkeep` and `docker/.gitkeep`. Dagster does not use them, and Docker is not part of Stage 2. | those two files | They are gone. **Not done yet** (the two files are still there). |
 
 **Why `DAGSTER_HOME` matters:** if it is not set, `dagster dev` keeps its history in a temporary folder and throws it away when it stops. Then the schedule would be off again after every restart. A fixed folder keeps it.
 
-**Where the code lives** (open decision 2 in doc 15): my recommendation is inside the package, in `src/steam_data_platform/orchestration/`. It is installed with the project, and one line in `pyproject.toml` tells Dagster where to look.
+**Where the code lives** (open decision 2 in doc 15): **decided and done 2026-12-03:** inside the package, in `src/steam_data_platform/orchestration/`. It is installed with the project, and one line in `pyproject.toml` tells Dagster where to look.
 
 **Plain steps, not the lab style.** In my labs, Dagster showed dlt and dbt as "assets", a picture of every table. That looks nice, but it needs the names of the dlt tables and the dbt sources to line up, and that is easy to get wrong. I start with two plain steps. If there is time later, I can move to assets for the picture.
 
@@ -81,10 +77,10 @@ The numbers C1 to C6 are the steps in doc 15, section 4C.
 
 | Risk | What happens | What I do |
 |---|---|---|
-| The PC sleeps or restarts | Hours are missing. Dagster does not run the missed hours later. | Missed hours are normal ([doc 15](15_hourly_runs_plan.md), section 6). After a restart I start Dagster again. |
-| A run takes more than an hour | The next run waits, so it starts late. `snapshot_hour_local` still shows the real start. | I look at the run times after the first day |
-| Steam answers 429 | A run can fail, and a failed run loads nothing | I look for 429 in the Dagster logs. If they come, I slow down first. |
-| Snowflake credits | Every hour wakes the warehouse, and the dashboard uses it too | I check the credit balance after the first day and after the first week |
+| The PC sleeps or restarts | Hours are missing. After a gap, Dagster runs only the newest missed hour, once and late. It does not run the older ones. | Missed hours are normal ([doc 15](15_hourly_runs_plan.md), section 6). After a restart I start Dagster again. **Seen:** 25 of 50 hours, section 5.1. |
+| A run takes more than an hour | The next run waits, so it starts late. `snapshot_hour_local` still shows the real start. | I look at the run times after the first day. **Seen:** 21 to 23 minutes, so no run was longer than an hour. |
+| Steam answers 429 | A run can fail, and a failed run loads nothing | I look for 429 in the Dagster logs. If they come, I slow down first. **Seen:** no retry warning in the 25 scheduled runs. |
+| Snowflake credits | Every hour wakes the warehouse, and the dashboard uses it too | I check the credit balance after the first day and after the first week. **Not checked yet.** |
 | `dagster dev` is a development tool | If it stops, the schedule stops | It is fine for the thesis. I write it as a limit. |
 | A `dbt build` that fails | The run is marked failed in Dagster | I read the dbt log in the run. A `warn` test does not fail the run. |
 
@@ -140,7 +136,7 @@ Dagster ran on my PC from 2026-12-03 12:07 to 2026-12-05 15:27. The hour is `sna
 - The dashboard must not draw a line over a gap. It uses markers ([doc 15](15_hourly_runs_plan.md), section 6).
 - Not checked yet: the Snowflake credits of the hourly runs.
 
-## 6. After Dagster: the dashboard and the chatbot
+## 6. After Dagster: the dashboard
 
 ### 6.1 Check the numbers
 
@@ -173,39 +169,12 @@ The options I looked at:
 
 | Option | Good | Careful |
 |---|---|---|
-| **Inside Snowflake (my PDF). Chosen 2026-11-26.** | Everything stays in one place, with the same roles | I must check the Snowflake docs: which packages exist there, and whether an app inside Snowflake can call a chatbot model and a vector database outside |
-| Azure (my teacher's drawing, and my Flight lab). **Not chosen.** | Fits the chatbot. I deploy it with Terraform for a test or the presentation, then take it down. The data stays in Snowflake, so nothing is lost. | The vector database lives in the container, so it must be built again after each deploy, or kept in storage. More work (Docker, Terraform). |
+| **Inside Snowflake (my PDF). Chosen 2026-11-26.** | Everything stays in one place, with the same roles | I must check the Snowflake docs: which packages exist there, and if the Streamlit version I use on my PC is offered |
+| Azure (my teacher's drawing, and my Flight lab). **Not chosen.** | Fits my teacher's drawing. I could deploy it with Terraform for the presentation, then take it down. The data stays in Snowflake, so nothing is lost. | More work (Docker, Terraform), and the dashboard does not need it |
 | A front end in Docker on my PC (like the Flight lab). **Not chosen.** | Free. The same Docker setup can later go to Azure. | Only I can see it, and only while the PC is on |
 | Only a plain Streamlit app on my PC. **Chosen as the first step only.** | Free and quick | Only I can see it, and only while the PC is on |
 
-**If the vector database, the RAG, the dashboard and the chatbot can all run inside Snowflake, I need no front end outside.** I do not know yet if they can. Snowflake has its own search and language-model features, but I have not checked them, or what my account allows and what it costs. I find out when I start the chatbot.
-
 The first step is the same for all options. Neither of my lab repos shows an app deployed inside Snowflake.
-
-### 6.3 The chatbot (RAG)
-
-**What the AI ops lecture did** (repo `ai_ops_lecture`, lecture 11 and 12). I read the main files on 2026-11-23, with a helper, not every file.
-
-| Step | In the lecture | In my project (the idea) |
-|---|---|---|
-| The text | 4 PDF files turned into text files | Rows of the marts turned into text with SQL (my teacher's drawing: SQL, then data frames) |
-| The "source field" | The text column that LanceDB turns into a vector | The text column of each data frame |
-| Embedding | A Gemini embedding model, called by LanceDB when rows are added. This is a paid API. | The same idea. The model is not chosen. |
-| Vector database | LanceDB in a local folder | The same, in a folder first |
-| The RAG | An agent with a tool that searches LanceDB and answers only from what it found | The same |
-| The app | A FastAPI backend and a Streamlit front end, started together with Docker compose | A chat part inside my Streamlit app |
-| Deploy | Docker compose on the PC. I found no Azure files in the repo. | I still have to learn this |
-
-**What I must think about before I start:**
-
-1. **A vector search finds text that is similar. It is not good at numbers.** "Which game has the most players now?" is a SQL question. If the chatbot only searches text made from the marts, it can answer numbers badly. My idea, which is **not** from the lecture or the drawing: give the chatbot two tools. One searches text (game descriptions, and what each column means from docs 13 and 16). The other runs a read-only SQL query on the marts. I ask my teacher about this.
-2. **Wrong numbers become wrong answers.** So the chatbot comes after the numbers are checked.
-3. **The data changes every hour.** Making the vectors again every hour costs API calls and time. The lecture waits 30 seconds between documents because of rate limits. With about 100 texts, that is far too slow. I would only embed what changed, and I check the limits of the paid plan.
-4. **Cost and keys.** The calls are paid. The keys stay in `.env` and never go into git.
-5. **My dashboard rules also apply to the chatbot.** I decided on no ranking of games. A chatbot asked to rank games would break that. Not decided.
-6. **Scope.** The chatbot is not in my PDF and not in the 220-hour estimate. It is my own choice: not required, and not a bonus. So it comes last and must not take time from the thesis.
-
-**If I do it, the steps are:** (R1) decide what text to make from the marts, (R2) build the data frames with SQL, (R3) put them into LanceDB, (R4) build the RAG agent, (R5) add a chat box to the Streamlit app, (R6) add a third Dagster step that updates the vectors after `dbt build`, (R7) deploy. Dagster can get the third step later, so the plan in section 4 does not block it.
 
 ## 7. What my two lab repos showed me
 
@@ -227,8 +196,6 @@ I read the Dagster parts of both repos on 2026-11-23. I did not read every file.
 | Question | Note |
 |---|---|
 | Plain steps or assets | I start with plain steps. See section 4. |
-| Where the code lives | Recommended: inside the package |
+| Where the code lives | Decided and done 2026-12-03: inside the package |
 | Where the Streamlit app runs | Decided 2026-11-26: on my PC first, then inside Snowflake. See 6.2. |
-| Is the chatbot required? | No. It is my own choice. It is not required and not a bonus, so it must not take time from the thesis. See 6.3. |
-| What the chatbot can answer | Text only, or also numbers with a read-only SQL tool. See 6.3. |
 | A freshness check (a warning when the newest run is more than 2 hours old) | Later, not part of the minimum |

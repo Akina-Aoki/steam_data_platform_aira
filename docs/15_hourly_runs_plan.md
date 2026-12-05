@@ -1,6 +1,6 @@
 # Plan: One Full Run Every Hour, Scheduled with Dagster
 
-**Status:** Written on 2026-11-16, updated the same day, and again on 2026-11-20 and 2026-11-23. Section A (the one-fact model, including A4, the three old views dropped), step B2 and the hand-run test (B3 and B4) are done. Dagster (section C) is next, and C1 is done. Branch: `feat/one-fact-table`, merged into `main` with PR #18. **Update 2026-11-20:** the three marts are built and merged into `main` ([doc 16](16_dbt_marts.md)), so section D is done. **Update 2026-11-26:** Dagster (section C) is the next task again. Docker, Postgres and Airflow are not part of Stage 2, and the dashboard ends up inside Snowflake ([doc 17](17_dagster_plan.md)).
+**Status:** Written on 2026-11-16, updated the same day, and again on 2026-11-20 and 2026-11-23. Section A (the one-fact model, including A4, the three old views dropped), step B2 and the hand-run test (B3 and B4) are done. Dagster (section C) was next, and C1 was done. Branch: `feat/one-fact-table`, merged into `main` with PR #18. **Update 2026-11-20:** the three marts are built and merged into `main` ([doc 16](16_dbt_marts.md)), so section D is done. **Update 2026-11-26:** Dagster (section C) is the next task again. Docker, Postgres and Airflow are not part of Stage 2, and the dashboard ends up inside Snowflake ([doc 17](17_dagster_plan.md)). **Update 2026-12-05:** Dagster (section C) is done, except C6. The schedule has run on my PC since 2026-12-03 14:00, and the first days are in [doc 17](17_dagster_plan.md), section 5.1. The dashboard (section E) is next. I dropped the chatbot, so the project stops at the Streamlit dashboards.
 
 **For an agent reading this:** read sections 1 to 3 first, then work through section 4 one row at a time, in order. The Status column says where we are. Keep changes to the bare minimum (section 3 lists what must **not** change).
 
@@ -14,7 +14,7 @@
 - Be honest about what is verified and what is not. Give one recommendation, not a menu. Do not reopen decisions marked Agreed.
 - Commit messages need a body and the trailer `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Remind me, I forget it.
 
-**Next steps, in order (as of 2026-11-26):** the star, the hand-run test and the three marts are done and merged into `main`. Next: Dagster (section C and [doc 17](17_dagster_plan.md)), then the dashboard (section E), first on my PC and then inside Snowflake. The open question about a ranking by players ([doc 16](16_dbt_marts.md), section 11) stays open.
+**Next steps, in order (as of 2026-12-05):** the star, the hand-run test, the three marts and Dagster (section C and [doc 17](17_dagster_plan.md)) are done and merged into `main`. Left in section C: C6, removing two empty folders. Next: the dashboard (section E), first on my PC and then inside Snowflake. The project ends with the dashboard. The open question about a ranking by players ([doc 16](16_dbt_marts.md), section 11) stays open.
 
 ## 1. The goal
 
@@ -80,20 +80,20 @@ Do these in order. Each row is a small step. Mark the Status column as we go.
 | B3 | **Hand-run test:** start the pipeline by hand at the same minute of 3 hours in a row. After each run, check in Snowflake that the new `load_id` has 81 rows in `games`, `review_summary`, `player_counts` and `review_recent`, and look in the log for any 429 line. | none, commands only | small | **Done 2026-11-16.** The first test run was at 09:41 (`load_id` `1794818498.852425`), but the hour 10 was skipped, so I counted a new test of three runs in a row, one hour apart: 11:43 (`1794825794.9216492`), 12:43 (`1794829390.4537466`) and 13:45 (`1794833102.0641682`, two minutes late). Each one has 81 rows in all four raw tables (checked in Snowflake). The three runs took about 21, 23 and 22 minutes, so each ended well before the next hour. **429:** the log of the 13:45 run was saved, and a search for `429` and `waiting` found 0 lines. The 09:41 run had no 429. The 11:43 and 12:43 runs had no saved log, so a retried 429 is **not checked** for them (a 429 that fixes itself leaves nothing in Snowflake). Start times of the last two are worked out from the `load_id`. |
 | B4 | After the 3 runs: `dbt build` for the whole project, and check that every test passes, that `fact_game_snapshot` has 3 new runs of 81 rows, and that no `unique` test fails. | none | tiny | **Done 2026-11-16**, after the three runs. The whole-project `dbt build` gave `PASS=60 WARN=0 ERROR=0 SKIP=0` (I saw the last line of the output only). SQL checks in `SQL/01_star_checks.ipynb`: the fact has 13 runs and 1,053 rows (13 x 81), no duplicates and no run with a number of games other than 81. |
 
-### C. Dagster (the scheduler): next
+### C. Dagster (the scheduler): done 2026-12-05, except C6
 
-B3 and B4 have passed, so this is the next task. The detailed plan, in plain words, is in [doc 17](17_dagster_plan.md). Until the schedule is on, I start the run by hand.
+B3 and B4 had passed, so this was the next task. The detailed plan, in plain words, is in [doc 17](17_dagster_plan.md). The schedule has been on since 2026-12-03 14:00. **First days (doc 17, section 5.1):** 26 runs, all Success, 81 games each, 21 to 23 minutes, no retry warning in the 25 scheduled runs, and 25 of 50 hours with no run, all because of the PC.
 
 | # | What | Files | Size | Status |
 |---|---|---|---|---|
-| C1 | Add a new dependency group `orchestration` with `dagster` and `dagster-webserver` to `pyproject.toml`, then `uv sync`. Check the current Dagster docs for versions when we do this step. | `pyproject.toml`, `uv.lock` | small | **Group added** (commit `c8d826a`). `pyproject.toml` has `dagster` and `dagster-webserver` in the group `orchestration` (read 2026-11-26). Not checked: `uv sync` and `uv run dagster --version`. |
-| C2 | Create the Dagster definitions: one job (or one asset) that calls `run_steam_pipeline()` and `raise_on_failed_jobs()`, and one schedule with the cron `0 * * * *` (every hour on the hour), time zone `Europe/Stockholm`. | new file, for example `src/steam_data_platform/orchestration/definitions.py` | small | Not started |
-| C3 | Make sure only **one run at a time** can happen, so a slow run never overlaps the next one. | Dagster config (`dagster.yaml`) | small | Not started |
-| C4 | Pass the Snowflake settings to Dagster: start it with the same `.env` as the pipeline (`uv run --env-file .env dagster dev ...`). The private key file path is read from the environment by `connections.py`. | none, command only | tiny | Not started |
-| C5 | Test: start Dagster, trigger the job by hand once from the web page, and check the new `load_id` has 81 rows in all tables. Only then turn the schedule on. | none | tiny | Not started |
-| C6 | Remove the empty Airflow-style folders `orchestration/dags/.gitkeep` and `docker/.gitkeep` Dagster does not use them, and Docker is not part of Stage 2 (decided 2026-11-26). | those two files | tiny | Not started |
+| C1 | Add a new dependency group `orchestration` with `dagster` and `dagster-webserver` to `pyproject.toml`, then `uv sync`. Check the current Dagster docs for versions when we do this step. | `pyproject.toml`, `uv.lock` | small | **Done 2026-12-03.** The group `orchestration` has `dagster` and `dagster-webserver` (commit `c8d826a`), and `uv run dagster --version` printed `dagster, version 1.13.31`. |
+| C2 | Create the Dagster definitions: one job (or one asset) that calls `run_steam_pipeline()` and `raise_on_failed_jobs()`, and one schedule with the cron `0 * * * *` (every hour on the hour), time zone `Europe/Stockholm`. | new file, for example `src/steam_data_platform/orchestration/definitions.py` | small | **Done 2026-12-03** (merged with PR #20). `definitions.py` has the job `hourly_steam_job` and the schedule `hourly_steam_schedule` (`0 * * * *`, `Europe/Stockholm`, it started off). `ops.py` has the two steps `ingest_steam` and `dbt_build`. |
+| C3 | Make sure only **one run at a time** can happen, so a slow run never overlaps the next one. | Dagster config (`dagster.yaml`) | small | **Done 2026-12-03.** `dagster_home/dagster.yaml` has `max_concurrent_runs: 1`. The second run waited in the queue, seen with a test job and again with the real job on 2026-12-04. |
+| C4 | Pass the Snowflake settings to Dagster: start it with the same `.env` as the pipeline (`uv run --env-file .env dagster dev ...`). The private key file path is read from the environment by `connections.py`. | none, command only | tiny | **Done 2026-12-03.** `DAGSTER_HOME` is a fixed folder, set in `.env` (the name is in `.env.example`). The schedule switch and the run history stay after a restart. |
+| C5 | Test: start Dagster, trigger the job by hand once from the web page, and check the new `load_id` has 81 rows in all tables. Only then turn the schedule on. | none | tiny | **Done 2026-12-03.** The hand run (22:16) had 81 rows in the four raw tables, and `dbt build` ended with `PASS=97 WARN=0 ERROR=0`. Then I turned the schedule on, and the 14:00 run started by itself. PR #21 added `python_logs`, so the `steam.py` lines show in the Dagster log. |
+| C6 | Remove the empty Airflow-style folders `orchestration/dags/.gitkeep` and `docker/.gitkeep` Dagster does not use them, and Docker is not part of Stage 2 (decided 2026-11-26). | those two files | tiny | **Not started.** Both `.gitkeep` files are still there (checked 2026-12-05). |
 
-No dbt step is scheduled yet. The intermediate layer is views, so it is always fresh. The marts are tables, so after each ingestion run I run `dbt build` by hand. When Dagster comes, it also has to run `dbt build` after the ingestion ([doc 16](16_dbt_marts.md), section 9).
+The job runs `dbt build` after the ingestion (the step `dbt_build`), so the marts are fresh after every run ([doc 16](16_dbt_marts.md), section 9). The intermediate layer is views, so it is always fresh.
 
 ### D. Marts (done 2026-11-20)
 
@@ -105,12 +105,12 @@ All three marts are built and merged into `main`. The details are in [doc 16](16
 | D2 | `mart_genre_comparison`: one row per genre per day, or per run? | **Decided 2026-11-20: per run.** It is the same grain as the other marts, no rule is needed to pick the latest run of a day, and the hour stays next to the player numbers. |
 | D3 | `mart_portfolio_overview` | New mart, added on 2026-11-19 for the business areas 1, 4 and 5. Built on 2026-11-20. |
 
-### E. Dashboard (later)
+### E. Dashboard (in progress)
 
 | # | What | Status |
 |---|---|---|
 | E1 | Time axis uses `snapshot_date` and `snapshot_hour_local`, or the timestamp `collected_at_utc` in Stockholm time. | Later |
-| E2 | Build the dashboard on my PC first, then deploy it inside Snowflake (Streamlit in Snowflake), owned by `STEAM_REPORTER`. Details in [doc 17](17_dagster_plan.md), section 6.2. | Later, after Dagster |
+| E2 | Build the dashboard on my PC first, then deploy it inside Snowflake (Streamlit in Snowflake), owned by `STEAM_REPORTER`. Details in [doc 17](17_dagster_plan.md), section 6.2. | **In progress since 2026-12-05.** The first page opens on my PC. The Snowflake connection is next. The project ends with the dashboard (no chatbot, decided 2026-12-05). |
 
 ## 5. Docs that must be updated
 
@@ -126,25 +126,26 @@ Only after the code step they describe is done. These docs say "once a day" or "
 | [13](13_conceptual_model.md) and [14](14_dbt_intermediate.md) | **Done 2026-11-16.** Both now describe the one fact, the 14 columns of `dim_game`, `snapshot_hour_local`, 10 runs and the hourly plan. Doc 14 has a new section for `fact_game_snapshot`, so its later sections moved from 5, 6, 7 to 6, 7, 8. The caption of the picture in doc 13 is updated and the png is the new version. **Updated again 2026-11-16** after the three hourly rounds: both docs now say 13 runs, and that two runs in one day were tested. **Updated again 2026-11-20** for the three marts. |
 | [16](16_dbt_marts.md) | **New 2026-11-19**, updated 2026-11-20 for all three marts: columns, tests, what was checked and the decisions. |
 | [01](01_infra_setup.md), [13](13_conceptual_model.md), [16](16_dbt_marts.md), [17](17_dagster_plan.md) | **Done 2026-11-26.** Dagster is Stage 2 (not "later" or "the cloud, maybe Azure"). No Docker, Postgres or Airflow. The dashboard ends up inside Snowflake. |
+| [15](15_hourly_runs_plan.md), [17](17_dagster_plan.md) | **Done 2026-12-05.** Dagster is built and has run since 2026-12-03 (section C above, and the first days in doc 17, section 5.1). The chatbot (RAG) is dropped, and doc 17 has no chatbot section any more. Still to update when they are done: C6, the dashboard and the deploy. |
 
 ## 6. Things to remember
 
 | Topic | What to remember |
 |---|---|
-| **Dagster must be running** | A schedule only fires while the Dagster process (`dagster dev`) is running. If this PC is asleep or off, hours are skipped. Dagster runs on this PC (decided 2026-11-23, section 7). |
+| **Dagster must be running** | A schedule only fires while the Dagster process (`dagster dev`) is running. If this PC is asleep or off, hours are skipped. Dagster runs on this PC (decided 2026-11-23, section 7). **Seen 2026-12-03 to 2026-12-05:** 25 of 50 hours had no run because of the PC (off, needing my password, or restarted after a Windows update). After a gap, Dagster runs only the newest missed hour, once and late ([doc 17](17_dagster_plan.md), section 5.1). |
 | **Missed hours are normal** | Gaps will happen. Charts must not draw a straight line over a gap as if it were a trend. Use markers. |
 | **A failed run loads nothing** | If Steam answers 429 three times, the run stops before loading. There is no half run. That hour is simply missing. A single game that fails is skipped, so that run has fewer than 81 rows, and the 81-games test warns. |
-| **A run takes about 21 to 23 minutes** | The run hour comes from the `games` timestamp, taken at the start of the run, so start the schedule on the hour (cron `0 * * * *`). The player counts come up to about 20 minutes later. |
+| **A run takes about 21 to 23 minutes** | The run hour comes from the `games` timestamp, taken at the start of the run, so start the schedule on the hour (cron `0 * * * *`). The player counts come up to about 20 minutes later. **Seen in 26 runs:** 21:27 to 22:34. |
 | **What `snapshot_hour_local` means** | It is the Stockholm hour in which the run **started**. A dlt `load_id` is the Unix time of the start: `1794818498` is 08:41 UTC, which is 09:41 Stockholm, so the hour is 9 even though the run ended at 10:02. This is correct, not a one-hour delay (checked 2026-11-16). Start every run at the same minute. |
 | **Clock change** | `snapshot_hour_local` repeats once when the clocks go back in autumn. Use `collected_at_utc` for ordering. |
 | **Data grows 24 times faster** | About 2,000 rows per table per day (81 x 24). Fine for Snowflake. `achievements` has more rows per game. |
-| **Steam limits are not official** | No official limit exists for the Store endpoints ([doc 05](05_games__dlt_ingestion.md)). Watch the logs for 429 in the first days. If any appear, slow down before anything else. |
-| **Snowflake credits** | Each load wakes the warehouse. Check the credit balance after the first days. |
+| **Steam limits are not official** | No official limit exists for the Store endpoints ([doc 05](05_games__dlt_ingestion.md)). Watch the logs for 429 in the first days. If any appear, slow down before anything else. **Seen:** no retry warning in the 25 scheduled runs (doc 17, section 5.1). |
+| **Snowflake credits** | Each load wakes the warehouse. Check the credit balance after the first days. **Not checked yet (2026-12-05).** I look again about 2026-12-10. |
 
 ## 7. Open decisions
 
 | # | Question | Options |
 |---|---|---|
 | 1 | Where does Dagster run? | **Decided 2026-11-23: on this PC with `dagster dev`, which stays on 24/7** (I talked to my teacher). No Azure, Docker or Postgres in Stage 2 (decided 2026-11-26). |
-| 2 | Where does the Dagster code live? | Inside the package (`src/steam_data_platform/orchestration/`) or in the top-level `orchestration/` folder |
+| 2 | Where does the Dagster code live? | **Decided and done 2026-12-03: inside the package** (`src/steam_data_platform/orchestration/`), not in the top-level `orchestration/` folder |
 | 3 | Do we want a "freshness" check that warns when the newest run is more than 2 hours old? | Later, as a dbt source freshness check. Not part of the bare minimum. |

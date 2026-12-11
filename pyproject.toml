@@ -45,3 +45,6 @@ orchestration = [
 
 [tool.dagster]
 module_name = "steam_data_platform.orchestration.definitions"
+
+[tool.pytest.ini_options]
+pythonpath = ["dashboard"]

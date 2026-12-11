@@ -48,3 +48,6 @@ module_name = "steam_data_platform.orchestration.definitions"
 
 [tool.pytest.ini_options]
 pythonpath = ["dashboard"]
+
+[tool.ruff]
+src = [".", "src", "dashboard"]

@@ -5,6 +5,8 @@ pandas data frame with lower case column names. "Now" is defined once, in
 latest_run(). The other functions get the run they should show as a parameter.
 """
 
+from datetime import timedelta
+
 import pandas as pd
 
 MARTS = "STEAM_DB.MARTS"  # fixed table names. Values always go in as bind parameters.
@@ -125,3 +127,30 @@ def run_started(load_id):
     """A load_id is Unix seconds: the start of the run, in Stockholm time."""
     stamp = pd.Timestamp(float(load_id), unit="s", tz="UTC")
     return stamp.tz_convert("Europe/Stockholm")
+
+
+def add_run_time(df):
+    """Add run_time: the start of each run as Stockholm wall-clock time.
+
+    It comes from the load_id (Unix seconds), so there is one point per run
+    and the order is right even when the clocks change.
+    """
+    out = df.copy()
+    seconds = pd.to_numeric(out["load_id"])
+    stamps = pd.to_datetime(seconds, unit="s", utc=True)
+    out["run_time"] = stamps.dt.tz_convert("Europe/Stockholm").dt.tz_localize(None)
+    return out
+
+
+
+STALE_HOURS = 2  # the page warns when the newest run is older than this
+
+
+def run_age(load_id, now=None):
+    """How old the newest run is. 'now' is a parameter so a test can fix the time."""
+    now = now if now is not None else pd.Timestamp.now(tz="Europe/Stockholm")
+    return now - run_started(load_id)
+
+
+def is_stale(load_id, now=None, hours=STALE_HOURS):
+    return run_age(load_id, now) > timedelta(hours=hours)

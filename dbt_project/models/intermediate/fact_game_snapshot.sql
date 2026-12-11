@@ -53,9 +53,13 @@ joined as (
 
         -- Reviews, all time. The total is positive + negative, so it is not stored.
         -- counts_all_languages is false before 2026-11-02 (English only).
+        -- It is a rule about the date of the run, so it comes from games, which has a
+        -- row in every run. It must not come from review_summary: when Steam gives no
+        -- summary for a game, the flag would be NULL and the marts would split into
+        -- two rows (seen 2026-12-09, run 1796770816.3615396, 2 games).
         review_summary.total_positive,
         review_summary.total_negative,
-        review_summary.counts_all_languages,
+        (games.collected_date >= '2026-11-02'::date) as counts_all_languages,
 
         -- Reviews, last 30 days. NULL before 2026-11-02. A real 0 stays 0.
         review_recent.recent_positive,

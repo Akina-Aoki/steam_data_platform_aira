@@ -1,0 +1,156 @@
+"""All SQL of the dashboard in one place.
+
+Every function takes the Streamlit connection as its first argument and returns a
+pandas data frame with lower case column names. "Now" is defined once, in
+latest_run(). The other functions get the run they should show as a parameter.
+"""
+
+from datetime import timedelta
+
+import pandas as pd
+
+MARTS = "STEAM_DB.MARTS"  # fixed table names. Values always go in as bind parameters.
+TTL = 300  # seconds. After 5 minutes a new run shows up without a restart.
+
+# group_value is text, so the order is set here and not by the database.
+PRICE_ORDER = ["Under 10", "10 to 19.99", "20 to 39.99", "40 and above", "Free", "No price"]
+YEAR_LAST = ["Coming soon", "To be announced"]
+
+
+def _query(conn, sql, params=None):
+    """Run a query (cached for TTL seconds) and make the column names lower case."""
+    df = conn.query(sql, params=params, ttl=TTL)
+    return df.rename(columns=str.lower)
+
+
+def latest_run(conn):
+    """THE definition of 'now': the newest run in the marts.
+
+    load_id is text (Unix seconds with decimals), so it is sorted as a number.
+    Never sort by snapshot_hour_local, the hour repeats when the clocks go back.
+    """
+    sql = f"""
+        select load_id, snapshot_date, snapshot_hour_local
+        from {MARTS}.MART_GAME_DETAIL
+        group by load_id, snapshot_date, snapshot_hour_local
+        order by try_to_double(load_id) desc
+        limit 1
+    """
+    return _query(conn, sql)
+
+
+def portfolio(conn, load_id):
+    """All groups of one run from mart_portfolio_overview, in display order."""
+    sql = f"""
+        select load_id, snapshot_date, snapshot_hour_local, group_type, group_value,
+               game_count, total_positive, total_negative, total_reviews,
+               pct_positive, counts_all_languages, recent_positive, recent_negative,
+               recent_total, pct_positive_recent, players_total,
+               games_with_player_data, games_with_price, avg_price_final,
+               games_with_discount
+        from {MARTS}.MART_PORTFOLIO_OVERVIEW
+        where load_id = ?
+    """
+    return sort_portfolio(_query(conn, sql, [load_id]))
+
+
+def genres(conn, load_id):
+    """One row per genre in one run, the biggest genre first."""
+    sql = f"""
+        select load_id, snapshot_date, snapshot_hour_local, genre, game_count,
+               coming_soon_games, total_positive, total_negative, total_reviews,
+               pct_positive, counts_all_languages, recent_positive, recent_negative,
+               recent_total, pct_positive_recent, players_total,
+               games_with_player_data, avg_player_count, games_with_price,
+               avg_price_final
+        from {MARTS}.MART_GENRE_COMPARISON
+        where load_id = ?
+        order by game_count desc, genre
+    """
+    return _query(conn, sql, [load_id])
+
+
+def games(conn, load_id):
+    """One row per game in one run, by name (the list for the selector)."""
+    sql = f"""
+        select steam_appid, load_id, snapshot_date, snapshot_hour_local, name,
+               genres_text, coming_soon, is_free, price_initial, price_final,
+               discount_percent, total_reviews, pct_positive, recent_total,
+               pct_positive_recent, counts_all_languages, player_count,
+               collected_hour_local, pct_positive_change, player_count_change
+        from {MARTS}.MART_GAME_DETAIL
+        where load_id = ?
+        order by name
+    """
+    return _query(conn, sql, [load_id])
+
+
+def game_history(conn, steam_appid):
+    """All runs of one game, oldest first. Never add these rows up."""
+    sql = f"""
+        select load_id, snapshot_date, snapshot_hour_local, price_final,
+               discount_percent, total_reviews, pct_positive, recent_total,
+               pct_positive_recent, counts_all_languages, player_count,
+               collected_hour_local, pct_positive_change, player_count_change
+        from {MARTS}.MART_GAME_DETAIL
+        where steam_appid = ?
+        order by try_to_double(load_id)
+    """
+    return _query(conn, sql, [int(steam_appid)])
+
+
+def sort_portfolio(df):
+    """Price bands in the fixed order. Years as numbers, text years last."""
+    if df.empty:
+        return df
+
+    def rank(row):
+        value = row["group_value"]
+        if row["group_type"] == "price_level":
+            return PRICE_ORDER.index(value) if value in PRICE_ORDER else len(PRICE_ORDER)
+        if row["group_type"] == "release_year":
+            if value in YEAR_LAST:
+                return 10_000 + YEAR_LAST.index(value)
+            try:
+                return int(value)
+            except ValueError:
+                return 9_999
+        return 0
+
+    out = df.copy()
+    out["_rank"] = out.apply(rank, axis=1)
+    out = out.sort_values(["group_type", "_rank", "group_value"])
+    return out.drop(columns="_rank").reset_index(drop=True)
+
+
+def run_started(load_id):
+    """A load_id is Unix seconds: the start of the run, in Stockholm time."""
+    stamp = pd.Timestamp(float(load_id), unit="s", tz="UTC")
+    return stamp.tz_convert("Europe/Stockholm")
+
+
+def add_run_time(df):
+    """Add run_time: the start of each run as Stockholm wall-clock time.
+
+    It comes from the load_id (Unix seconds), so there is one point per run
+    and the order is right even when the clocks change.
+    """
+    out = df.copy()
+    seconds = pd.to_numeric(out["load_id"])
+    stamps = pd.to_datetime(seconds, unit="s", utc=True)
+    out["run_time"] = stamps.dt.tz_convert("Europe/Stockholm").dt.tz_localize(None)
+    return out
+
+
+
+STALE_HOURS = 2  # the page warns when the newest run is older than this
+
+
+def run_age(load_id, now=None):
+    """How old the newest run is. 'now' is a parameter so a test can fix the time."""
+    now = now if now is not None else pd.Timestamp.now(tz="Europe/Stockholm")
+    return now - run_started(load_id)
+
+
+def is_stale(load_id, now=None, hours=STALE_HOURS):
+    return run_age(load_id, now) > timedelta(hours=hours)

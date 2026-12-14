@@ -3,37 +3,100 @@
 One game at a time: players (bars and a line chart), reviews, and an About block.
 """
 
+import html
+
 import pandas as pd
 import streamlit as st
 
 import data
 from charts import line_chart, number_bars, sentiment_bar
-from fmt import count_text, pct_text, plain, price_text
-from theme import HIGHEST_ALL, LAST_24H, STORE_URL, TRACKING_START
+from fmt import count_text, pct_text, plain
+from theme import (
+    ACCENT,
+    BAD,
+    DARK,
+    GOOD,
+    HIGHEST_ALL,
+    LAST_24H,
+    NO_DATA,
+    SAND,
+    STORE_URL,
+    TRACKING_START,
+)
 
 
 def store_url(appid):
     return f"{STORE_URL}{int(appid)}"
 
 
-def info_lines(profile, genres_text, appid):
-    """Label and value of the About block, in order. A missing value says 'no data'."""
+def split_values(text):
+    """'Single-player, Co-op' becomes ['Single-player', 'Co-op']. A missing text gives []."""
+    if pd.isna(text):
+        return []
+    return [value.strip() for value in str(text).split(",") if value.strip()]
+
+
+def fact_tiles(price, appid):
+    """Label and value of the two fact tiles of the About block."""
+    return [("Price", price), ("App ID", str(int(appid)))]
+
+
+def value_lists(profile, genres_text):
+    """Genres and categories as lists of single values, for the pills."""
     return [
-        ("App ID", str(int(appid))),
-        ("Genres", plain(genres_text)),
-        ("Categories", plain(profile.get("categories_text"))),
+        ("Genres", split_values(genres_text)),
+        ("Categories", split_values(profile.get("categories_text"))),
     ]
 
 
-def render_about(profile, genres_text, appid):
-    """The About block. `profile` is one row of mart_game_profile, or None if the game has none."""
+def safe(text):
+    """Text for inside our own HTML: no tags, and no $ (Streamlit would read it as a formula)."""
+    return html.escape(str(text)).replace("$", "&#36;")
+
+
+def tile_html(label, value, color):
+    """A fact tile: a small label over a big value, on a light panel."""
+    return (
+        f"<div style='background:{SAND}66;border-radius:14px;padding:0.7rem 1.1rem;'>"
+        f"<div style='font-size:0.95rem;font-weight:700;letter-spacing:0.08em;"
+        f"text-transform:uppercase;color:{DARK};'>{safe(label)}</div>"
+        f"<div style='font-size:2.2rem;font-weight:800;line-height:1.2;color:{color};'>"
+        f"{safe(value)}</div></div>"
+    )
+
+
+def pills_html(label, values, background, color):
+    """A label and the values as round pills. No values says 'no data'."""
+    head = (
+        f"<div style='font-size:1.15rem;font-weight:700;color:{DARK};"
+        f"margin:1rem 0 0.35rem 0;'>{safe(label)}</div>"
+    )
+    if not values:
+        return head + f"<div style='font-size:1.1rem;color:{DARK};'>{NO_DATA}</div>"
+    pills = "".join(
+        f"<span style='display:inline-block;background:{background};color:{color};"
+        f"font-size:1.05rem;font-weight:600;padding:0.25rem 0.8rem;border-radius:999px;"
+        f"margin:0 0.4rem 0.4rem 0;'>{safe(value)}</span>"
+        for value in values
+    )
+    return head + pills
+
+
+def render_about(profile, genres_text, appid, price):
+    """The About block. `profile` is one row of mart_game_profile, or None if the game has none.
+
+    The description is big (it is read from a distance). Price and App ID are tiles, the
+    genres and categories are pills, and the two buttons open Steam and the game's website.
+    """
     profile = {} if profile is None else profile
     st.subheader("About this game")
-    left, right = st.columns([3, 2])
-    left.write(plain(profile.get("short_description")))
-    for label, value in info_lines(profile, genres_text, appid):
-        right.markdown(f"#### {label}: {value}")
-    right.link_button(
+    with st.container(key="about_text"):
+        st.write(plain(profile.get("short_description")))
+    price_tile, id_tile, store, site = st.columns(4, vertical_alignment="center")
+    (_, price_value), (_, id_value) = fact_tiles(price, appid)
+    price_tile.markdown(tile_html("Price", price_value, ACCENT), unsafe_allow_html=True)
+    id_tile.markdown(tile_html("App ID", id_value, DARK), unsafe_allow_html=True)
+    store.link_button(
         "Steam store page",
         store_url(appid),
         icon=":material/open_in_new:",
@@ -42,9 +105,15 @@ def render_about(profile, genres_text, appid):
     )
     website = profile.get("website")
     if pd.notna(website):
-        right.link_button(
+        site.link_button(
             "Website", website, icon=":material/open_in_new:", use_container_width=True
         )
+    (genres, genre_values), (categories, category_values) = value_lists(profile, genres_text)
+    st.markdown(pills_html(genres, genre_values, ACCENT, "white"), unsafe_allow_html=True)
+    st.markdown(pills_html(categories, category_values, DARK, "white"), unsafe_allow_html=True)
+
+
+CARD_KEYS = ["kpi_now", "kpi_24h", "kpi_all"]  # the CSS in style.py colours these
 
 
 def player_cards(row):
@@ -64,9 +133,14 @@ def player_cards(row):
 
 
 def render_players(row):
-    """Three number cards (the total players at the top of the page)."""
-    for column, (label, value, hover) in zip(st.columns(3), player_cards(row)):
-        column.metric(label, value, help=hover)
+    """Three number cards (the total players at the top of the page).
+
+    Each card is a container with a key, so the CSS can give it a colour (the colours of
+    the player bars of a game). Without the CSS they are plain number cards.
+    """
+    for column, key, (label, value, hover) in zip(st.columns(3), CARD_KEYS, player_cards(row)):
+        with column.container(key=key):
+            st.metric(label, value, help=hover)
 
 
 def player_bars(row):
@@ -98,22 +172,34 @@ def review_rows(row):
     ]
 
 
+def review_legend():
+    """What the two colours of the review bars mean."""
+    return (
+        f"<span style='font-size:1.15rem;font-weight:700;color:{GOOD};margin-right:1.5rem;'>"
+        f"&#9632; Positive</span>"
+        f"<span style='font-size:1.15rem;font-weight:700;color:{BAD};'>&#9632; Negative</span>"
+    )
+
+
 def render_reviews(row):
     """Each period is one bar (positive and negative), the percent and the review count."""
     st.subheader("Reviews")
+    st.markdown(review_legend(), unsafe_allow_html=True)
     for label, pct, count in review_rows(row):
         name, bar, numbers = st.columns([2, 5, 3], vertical_alignment="center")
         name.markdown(f"#### {label}")
-        if pd.notna(pct):
+        if pd.isna(pct):
+            numbers.markdown(f"### {NO_DATA}")
+        else:
             bar.altair_chart(sentiment_bar(pct))
-        numbers.markdown(f"### {pct_text(pct)} positive")
+            numbers.markdown(
+                f"<div style='font-size:2rem;font-weight:800;color:{GOOD};'>"
+                f"{pct_text(pct)} positive</div>"
+                f"<div style='font-size:1.15rem;font-weight:700;color:{BAD};'>"
+                f"{pct_text(100 - float(pct))} negative</div>",
+                unsafe_allow_html=True,
+            )
         numbers.markdown(f"#### {count}")
-
-
-def render_price(row):
-    """The price, big. 'Free' or 'no price' when there is none."""
-    st.markdown("#### Price")
-    st.markdown(f"### {price_text(row['price_final'], row['is_free'])}")
 
 
 ZOOM = {"48 h": 48, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
@@ -135,7 +221,7 @@ def render_chart(history, appid, load_id, key):
     `key` is needed because the page has two of these charts (the total and one game).
     """
     mine = history[history["steam_appid"] == appid]
-    choice = st.radio("Zoom", list(ZOOM), horizontal=True, key=key)
+    choice = st.radio("Zoom", list(ZOOM), horizontal=True, key=key, label_visibility="collapsed")
     window = zoom_window(mine, load_id, ZOOM[choice])
     if window["player_count"].notna().any():
         st.altair_chart(line_chart(data.add_run_time(window), "player_count", "Players"))

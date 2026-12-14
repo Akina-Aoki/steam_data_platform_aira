@@ -11,13 +11,13 @@ import data
 import game_page
 import header
 import scroll
-import story
-from fmt import count_text, plain
+from fmt import count_text, plain, price_text
 from theme import (
     DESCRIPTION,
     HIGHEST_ALL,
     LAST_24H,
     NO_DATA,
+    PAGE_ID,
     PAGE_TITLE,
     TRACKING_START,
 )
@@ -145,21 +145,20 @@ def pick_game(shown, table, event):
 
 
 def render_game(conn, history, shown, appid, load_id):
-    """One game in a box: name and price, headline, players, reviews, About."""
+    """One game in a box: name, players, reviews, About (with the price)."""
     row = game_row(shown, data.games(conn, load_id), appid)
     profile = data.game_profile(conn, appid)
     with st.container(border=True):
-        name, price = st.columns([4, 1], vertical_alignment="center")
-        name.title(plain(row["name"]), anchor=GAME_ANCHOR)
-        with price:
-            game_page.render_price(row)
+        st.title(plain(row["name"]), anchor=GAME_ANCHOR)
         if bool(row["coming_soon"]):
             st.caption("Not released yet.")
-        st.write(story.game_headline(row))
         game_page.render_players_panel(row, history, appid, load_id, key="zoom_game")
         game_page.render_reviews(row)
         game_page.render_about(
-            profile.iloc[0] if not profile.empty else None, row["genres_text"], appid
+            profile.iloc[0] if not profile.empty else None,
+            row["genres_text"],
+            appid,
+            price_text(row["price_final"], row["is_free"]),
         )
     # Scroll to the game once, when it is a new pick (not again on every rerun).
     if st.session_state.get("scrolled_to") != appid:
@@ -168,9 +167,10 @@ def render_game(conn, history, shown, appid, load_id):
 
 
 def render(conn, load_id):
-    title, genre_box, category_box = st.columns([3, 2, 2], vertical_alignment="center")
-    title.title(PAGE_TITLE)
-    st.write(DESCRIPTION)
+    title, genre_box, category_box = st.columns([5, 2, 2], vertical_alignment="center")
+    title.title(PAGE_TITLE, anchor=PAGE_ID)
+    with st.container(key="description"):
+        st.markdown("\n".join(f"- {sentence}" for sentence in DESCRIPTION))
     header.stale_warning(load_id)
 
     history = data.player_history(conn, TRACKING_START, load_id)

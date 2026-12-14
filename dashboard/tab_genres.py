@@ -25,7 +25,7 @@ def genre_table(part):
 
 def render(conn, load_id):
     st.title("Genres")
-    header.freshness(load_id)
+    header.stale_warning(load_id)
     table = data.genres(conn, load_id)
     if table.empty:
         st.warning("No genre rows in the newest run.")

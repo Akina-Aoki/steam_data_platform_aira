@@ -4,11 +4,13 @@ import streamlit as st
 
 import connection
 import data
+import style
 import tab_games
 import tab_genres
 from theme import PAGE_TITLE
 
 st.set_page_config(page_title=PAGE_TITLE, layout="wide")
+style.apply()
 
 conn = connection.Connection(st.connection("snowflake"))
 load_id = data.latest_run(conn).iloc[0]["load_id"]

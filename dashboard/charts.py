@@ -5,7 +5,7 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 
-from theme import BAR_COLOR, CHART_HEIGHT, GAP_MINUTES
+from theme import ACCENT, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, SAND
 
 
 def bar_chart(df, category, value, *, horizontal=False, tooltip=None):
@@ -49,6 +49,48 @@ def tick_step(hours):
     return 24
 
 
+# Text sizes of the chart axes: big enough to read on a dashboard.
+AXIS_FONT = 14
+# The x axis shows the hour. The date shows only on the first label and at midnight,
+# so '13 Dec' is not repeated beside every hour.
+X_LABELS = (
+    "(datum.index == 0 && hours(datum.value) != 0) ? timeFormat(datum.value, '%d %b %H:%M') : "
+    "hours(datum.value) == 0 ? timeFormat(datum.value, '%d %b') : "
+    "timeFormat(datum.value, '%H:%M')"
+)
+
+
+# Short numbers on the y axis: 20k, 1.5M. A zero is just 0.
+Y_LABELS = "datum.value == 0 ? '0' : format(datum.value, '~s')"
+
+
+def span_hours(df):
+    """Hours between the first and the last run of a frame with run_time."""
+    return (df["run_time"].max() - df["run_time"].min()).total_seconds() / 3600
+
+
+def tick_values(df):
+    """Where the x axis has a label: every whole hour whose hour number divides by the step.
+
+    The step comes from tick_step (about 12 labels at most), so a 48 h chart has a label every
+    6 hours at 00:00, 06:00, 12:00, 18:00, and a week has one label a day at midnight.
+    The positions are listed one by one: the setting tickCount={"interval": "hour",
+    "step": n} makes Vega stop with an error and the whole chart stays blank (found by
+    drawing the chart on its own, 2026-12-14).
+    """
+    step = tick_step(span_hours(df))
+    last = df["run_time"].max()
+    tick = df["run_time"].min().ceil("h")
+    values = []
+    while tick <= last:
+        if tick.hour % step == 0:
+            values.append(
+                alt.DateTime(year=tick.year, month=tick.month, date=tick.day, hours=tick.hour)
+            )
+        tick += timedelta(hours=1)
+    return values
+
+
 def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     """A line over the runs, broken where runs are missing. One line per `by` value.
 
@@ -57,9 +99,22 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     """
     df = df.assign(**{column: pd.to_numeric(df[column], errors="coerce")})
     df = add_segments(df.dropna(subset=[column]), by)
-    y_axis = alt.Axis(format=",d", tickMinStep=1) if whole else alt.Axis()
+    x_axis = alt.Axis(
+        labelExpr=X_LABELS,
+        labelFontSize=AXIS_FONT,
+        values=tick_values(df),
+        labelOverlap="parity",
+    )
+    y_options = {
+        "labelExpr": Y_LABELS,
+        "labelFontSize": AXIS_FONT,
+        "titleFontSize": AXIS_FONT,
+    }
+    if whole:
+        y_options["tickMinStep"] = 1
+    y_axis = alt.Axis(**y_options)
     encode = {
-        "x": alt.X("run_time:T", title=None, axis=alt.Axis(format="%d %b %H:%M")),
+        "x": alt.X("run_time:T", title=None, axis=x_axis),
         "y": alt.Y(f"{column}:Q", title=title, scale=alt.Scale(zero=zero), axis=y_axis),
         "tooltip": [
             alt.Tooltip("run_time:T", title="Run start", format="%Y-%m-%d %H:%M"),
@@ -76,3 +131,59 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
         encode["color"] = alt.Color(f"{by}:N", title=None)
         mark = alt.Chart(df).mark_line(point=alt.OverlayMarkDef(size=20))
     return mark.encode(**encode).properties(height=CHART_HEIGHT)
+
+
+def number_bars(rows):
+    """Horizontal bars with the number written at the end of each bar.
+
+    rows: a list of (label, value, text). A missing value has value 0 and the text 'no data',
+    so the bar is empty and the words say why (a missing value is never shown as a 0).
+    The top row is drawn first.
+    """
+    df = pd.DataFrame(rows, columns=["label", "value", "text"])
+    order = list(df["label"])
+    top = max(float(df["value"].max()), 1.0)
+    base = alt.Chart(df).encode(
+        y=alt.Y(
+            "label:N",
+            sort=order,
+            title=None,
+            axis=alt.Axis(labelFontSize=16, labelLimit=340, ticks=False, domain=False),
+        )
+    )
+    bars = base.mark_bar(size=28).encode(
+        x=alt.X("value:Q", title=None, axis=None, scale=alt.Scale(domain=[0, top * 1.3])),
+        color=alt.Color(
+            "label:N",
+            legend=None,
+            scale=alt.Scale(domain=order, range=[ACCENT, BLUE, DARK][: len(order)]),
+        ),
+    )
+    text = base.mark_text(align="left", dx=8, fontSize=18, fontWeight="bold", color=DARK).encode(
+        x="value:Q", text="text:N"
+    )
+    return (bars + text).properties(height=48 * len(order))
+
+
+def sentiment_bar(pct_positive):
+    """One bar split in positive and negative (negative is 100 minus positive)."""
+    df = pd.DataFrame(
+        {
+            "part": ["Positive", "Negative"],
+            "share": [float(pct_positive), 100 - float(pct_positive)],
+            "order": [0, 1],
+        }
+    )
+    return (
+        alt.Chart(df)
+        .mark_bar()
+        .encode(
+            x=alt.X("share:Q", stack="zero", axis=None, scale=alt.Scale(domain=[0, 100])),
+            color=alt.Color(
+                "part:N", legend=None, scale=alt.Scale(domain=["Positive", "Negative"], range=[BLUE, SAND])
+            ),
+            order=alt.Order("order:Q"),
+            tooltip=[alt.Tooltip("part:N", title=""), alt.Tooltip("share:Q", title="%", format=".1f")],
+        )
+        .properties(height=36)
+    )

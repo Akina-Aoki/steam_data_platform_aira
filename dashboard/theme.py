@@ -24,4 +24,5 @@ DESCRIPTION = (
     "or open one game and watch its story unfold."
 )
 STORE_URL = "https://store.steampowered.com/app/"  # plus the App ID
-HIGHEST_ALL = "Highest overall"  # the highest hourly sample since TRACKING_START (one name everywhere)
+LAST_24H = "Last 24 hours highest"  # one name for the cards, the table and the radio buttons
+HIGHEST_ALL = "Highest all history"  # the highest hourly sample since TRACKING_START

@@ -10,17 +10,25 @@ import streamlit as st
 import data
 import game_page
 import header
+import scroll
 import story
-from fmt import count_text
-from theme import DESCRIPTION, HIGHEST_ALL, NO_DATA, PAGE_TITLE, TRACKING_START
+from fmt import count_text, plain
+from theme import (
+    DESCRIPTION,
+    HIGHEST_ALL,
+    LAST_24H,
+    NO_DATA,
+    PAGE_TITLE,
+    TRACKING_START,
+)
 
 # What the table can be ranked by: the label on the button and the column behind it.
 RANK_BY = {
     "Players now": "players_now",
-    "Highest, last 24 h": "high_24h",
+    LAST_24H: "high_24h",
     HIGHEST_ALL: "high_since",
-    "Highest in chosen hours": "high_window",
 }
+GAME_ANCHOR = "selected-game"  # the id of the game title, the page scrolls to it
 
 
 def ranking_table(summary, rank_by="players_now"):
@@ -41,11 +49,9 @@ def ranking_table(summary, rank_by="players_now"):
         "Rank": range(1, len(ranked) + 1),
         "Game": ranked["name"],
         "Players now": text("players_now"),
-        "Highest, last 24 h": text("high_24h"),
+        LAST_24H: text("high_24h"),
         HIGHEST_ALL: text("high_since"),
     }
-    if "high_window" in ranked.columns:
-        columns["Highest in window"] = text("high_window")
     columns["Counted at hour"] = text("now_hour")
     columns["Genres"] = ranked["genres_text"].fillna(NO_DATA)
     return pd.DataFrame(columns)
@@ -76,86 +82,96 @@ def game_row(summary, games, appid):
     mine = summary[summary["steam_appid"] == appid].iloc[0]
     detail = games[games["steam_appid"] == appid].iloc[0]
     columns = [
-        "price_initial", "price_final", "discount_percent", "is_free", "coming_soon",
-        "pct_positive", "pct_positive_change", "total_reviews",
+        "price_final", "is_free", "coming_soon", "pct_positive", "total_reviews",
         "pct_positive_recent", "recent_total",
     ]
     return pd.concat([mine, detail[columns]])
 
 
-def render_total(history, shown, all_games, load_id):
+def render_total(history, shown, load_id):
     """Three cards and a chart: the players of all shown games added up inside each run."""
     st.subheader("Total players")
     total = data.total_history(history, shown["steam_appid"])
     game_page.render_players(data.player_summary(total, load_id).iloc[0])
-    counted = int(shown["players_now"].notna().sum())
-    note = f"Added up over {counted} games with a player count in the newest run"
-    if len(shown) < all_games:
-        note += f", {len(shown)} of {all_games} games shown"
-    st.caption(note + ".")
     game_page.render_chart(total, 0, load_id, key="zoom_total")
 
 
-def render_ranking(history, shown, load_id):
-    """'Rank by', the table of the most played games. Returns the table, the games and the click."""
+def render_ranking(shown):
+    """'Rank by' and the table of the most played games. Returns the table and the click."""
     st.subheader("Most played games")
-    choice = st.radio("Rank by", list(RANK_BY), horizontal=True, key="rank_by")
-    rank_by = RANK_BY[choice]
-    if rank_by == "high_window":
-        first, last = st.slider("Hours of the day (Stockholm time)", 0, 23, (18, 23), key="hours")
-        high = data.window_high(history, load_id, hours=(first, last))
-        shown = shown.assign(high_window=shown["steam_appid"].map(high))
-
-    table = ranking_table(shown, rank_by)
+    st.markdown("#### Rank by")
+    choice = st.radio(
+        "Rank by", list(RANK_BY), horizontal=True, label_visibility="collapsed", key="rank_by"
+    )
+    table = ranking_table(shown, RANK_BY[choice])
+    note = "The highest of our hourly samples"
     event = st.dataframe(
-        table, hide_index=True, on_select="rerun", selection_mode="single-row", key="ranking"
+        table,
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="ranking",
+        column_config={
+            LAST_24H: st.column_config.TextColumn(LAST_24H, help=note + "."),
+            HIGHEST_ALL: st.column_config.TextColumn(
+                HIGHEST_ALL,
+                help=f"{note} since {TRACKING_START:%d %b}, when the tracking started. "
+                "It is not Steam's all-time peak.",
+            ),
+        },
     )
-    no_count = len(shown) - len(table)
-    if no_count:
-        st.caption(f"{no_count} games have no player count for this ranking and are not ranked.")
-    st.caption(
-        "Players are counted once an hour. 'Highest' is the highest of our hourly samples, "
-        f"not Steam's real peak. '{HIGHEST_ALL}' counts from {TRACKING_START:%d %b}, "
-        "when the hourly tracking started."
-    )
-    return table, shown, event
+    return table, event
 
 
 def pick_game(shown, table, event):
-    """The App ID of the game to show: a click on a row wins, otherwise the search box."""
-    names = dict(zip(shown["steam_appid"].astype(int), shown["name"]))
-    by_name = sorted(names, key=names.get)
+    """The App ID of the game to show, or None.
+
+    A click on a row wins, and then there is no drop-down. With no click, the drop-down
+    "Open a game" is shown, and nothing is shown below until a game is chosen.
+    """
     picked = event.selection.rows
     if picked and picked[0] < len(table):
         return int(shown.loc[table.index[picked[0]], "steam_appid"])
-    top = int(shown.loc[table.index[0], "steam_appid"]) if len(table) else by_name[0]
+    names = dict(zip(shown["steam_appid"].astype(int), shown["name"]))
+    st.subheader("Open a game")
     return st.selectbox(
-        "Open a game (or click a row in the table)",
-        by_name,
-        index=by_name.index(top),
+        "Open a game",
+        sorted(names, key=names.get),
+        index=None,
+        placeholder="Choose a game",
         format_func=names.get,
+        label_visibility="collapsed",
     )
 
 
 def render_game(conn, history, shown, appid, load_id):
-    """One game: headline, info card, review cards, player cards and the players chart."""
-    st.divider()
+    """One game in a box: name and price, headline, players, reviews, About."""
     row = game_row(shown, data.games(conn, load_id), appid)
-    st.subheader(story.game_headline(row))
     profile = data.game_profile(conn, appid)
-    game_page.render_info(
-        profile.iloc[0] if not profile.empty else None, row["genres_text"], appid, load_id
-    )
-    game_page.render_reviews(row)
-    game_page.render_players(row)
-    game_page.render_chart(history, appid, load_id, key="zoom_game")
+    with st.container(border=True):
+        name, price = st.columns([4, 1], vertical_alignment="center")
+        name.title(plain(row["name"]), anchor=GAME_ANCHOR)
+        with price:
+            game_page.render_price(row)
+        if bool(row["coming_soon"]):
+            st.caption("Not released yet.")
+        st.write(story.game_headline(row))
+        game_page.render_players_panel(row, history, appid, load_id, key="zoom_game")
+        game_page.render_reviews(row)
+        game_page.render_about(
+            profile.iloc[0] if not profile.empty else None, row["genres_text"], appid
+        )
+    # Scroll to the game once, when it is a new pick (not again on every rerun).
+    if st.session_state.get("scrolled_to") != appid:
+        st.session_state["scrolled_to"] = appid
+        scroll.to_anchor(GAME_ANCHOR)
 
 
 def render(conn, load_id):
     title, genre_box, category_box = st.columns([3, 2, 2], vertical_alignment="center")
     title.title(PAGE_TITLE)
     st.write(DESCRIPTION)
-    header.freshness(load_id)
+    header.stale_warning(load_id)
 
     history = data.player_history(conn, TRACKING_START, load_id)
     if history.empty:
@@ -186,6 +202,10 @@ def render(conn, load_id):
         st.info("No game matches these filters.")
         return
 
-    render_total(history, shown, len(summary), load_id)
-    table, ranked, event = render_ranking(history, shown, load_id)
-    render_game(conn, history, shown, pick_game(ranked, table, event), load_id)
+    render_total(history, shown, load_id)
+    table, event = render_ranking(shown)
+    appid = pick_game(shown, table, event)
+    if appid is None:
+        st.session_state["scrolled_to"] = None  # the next pick scrolls again
+        return
+    render_game(conn, history, shown, appid, load_id)

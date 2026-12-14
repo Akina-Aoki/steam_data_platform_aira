@@ -9,9 +9,10 @@ import connection
 import data
 import fmt
 import game_page
+import scroll
 import story
 import tab_games
-from theme import HIGHEST_ALL
+from theme import HIGHEST_ALL, LAST_24H
 
 
 class FakeConn:
@@ -73,7 +74,6 @@ def test_a_missing_value_is_no_data_and_a_real_zero_stays_zero():
     assert fmt.count_text(None) == "no data"
     assert fmt.count_text(0) == "0"
     assert fmt.avg_text(0.0) == "0"
-    assert fmt.discount_text(0) == "0%"
 
 
 def test_price_text_separates_free_no_price_and_a_price():
@@ -81,11 +81,6 @@ def test_price_text_separates_free_no_price_and_a_price():
     assert fmt.price_text(None) == "no price"
     assert fmt.price_text(19.99) == "€19.99"
 
-
-def test_change_text_is_none_when_missing_and_keeps_the_sign():
-    assert fmt.change_text(None) is None
-    assert fmt.change_text(-2984) == "-2,984"
-    assert fmt.change_text(0.0, 1, " points") is None
 
 def test_review_columns_keep_the_count_next_to_the_percent():
     df = pd.DataFrame(
@@ -229,21 +224,6 @@ def test_game_headline_at_the_high_and_without_recent_reviews():
     )
 
 
-def test_a_change_of_zero_shows_no_arrow_and_the_caption_says_so():
-    assert fmt.change_text(0) is None
-    assert fmt.change_text(0.04, 1) is None  # rounds to 0.0
-    assert fmt.change_caption(0.0, 1) == " (no change since the previous run)"
-    assert fmt.change_caption(None) == " (no change data)"
-    assert fmt.change_caption(-373) == " (change since the previous run)"
-
-
-def test_hour_text_needs_a_player_count():
-    assert fmt.hour_text(8, 7677) == "counted at hour 8"
-    assert fmt.hour_text(8, None) == "no player data"
-    assert fmt.hour_text(None, 5) == "no player data"
-    assert fmt.hour_text(8, 0) == "counted at hour 8"  # a real zero still has an hour
-
-
 def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count():
     summary = pd.DataFrame(
         {
@@ -292,25 +272,7 @@ def test_genre_and_category_filters_work_together_and_a_game_must_match_both():
     assert list(only_coop["name"]) == ["A", "C"]
 
 
-def test_window_high_looks_only_at_the_window_and_ignores_newer_runs():
-    rows = [
-        # (game, load_id, hour of the count, players)
-        (1, "1000.5", 9, 100),
-        (1, "2000.5", 20, 300),
-        (1, "3000.5", 20, 200),
-        (1, "9000.5", 21, 999),  # newer than now
-        (2, "3000.5", 20, None),
-    ]
-    df = pd.DataFrame(
-        rows, columns=["steam_appid", "load_id", "collected_hour_local", "player_count"]
-    )
-    evening = data.window_high(df, "3000.5", hours=(18, 23))
-    assert evening[1] == 300  # 999 is a newer run and is left out
-    assert pd.isna(evening[2])  # a run exists, but with no count
-    assert data.window_high(df, "3000.5", hours=(0, 12))[1] == 100
-
-
-def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
+def test_ranking_table_can_rank_by_the_highest_and_keeps_missing_numbers_missing():
     summary = pd.DataFrame(
         {
             "name": ["A", "B", "C"],
@@ -319,13 +281,14 @@ def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
             "high_24h": [20, 50, None],
             "high_since": [30, 60, None],
             "now_hour": [8, None, 8],
-            "high_window": [100, 400, None],
         }
     )
-    table = tab_games.ranking_table(summary, "high_window")
-    assert list(table["Game"]) == ["B", "A"]  # C has no count in the window
-    assert list(table["Highest in window"]) == ["400", "100"]
+    table = tab_games.ranking_table(summary, "high_since")
+    assert list(table["Game"]) == ["B", "A"]  # C has no count at all
+    assert list(table[HIGHEST_ALL]) == ["60", "30"]
+    assert list(table[LAST_24H]) == ["50", "20"]
     assert table.loc[table["Game"] == "B", "Players now"].iloc[0] == "no data"  # not 0
+    assert "Highest in window" not in table.columns
 
 
 def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():
@@ -373,24 +336,25 @@ def test_game_profile_asks_with_a_bind_value():
 
 def test_info_lines_have_the_app_id_and_say_no_data_for_what_is_missing():
     profile = {"categories_text": None}
-    lines = game_page.info_lines(profile, "Strategy", 281990, "1797231642.6827362")
+    lines = game_page.info_lines(profile, "Strategy", 281990)
     assert lines == [
         ("App ID", "281990"),
         ("Genres", "Strategy"),
         ("Categories", "no data"),
-        ("Last record update", "2026-12-14 08:00 (Stockholm time)"),
-    ]
+    ]  # no "Last record update" any more
     assert game_page.store_url(281990) == "https://store.steampowered.com/app/281990"
 
 
 def test_player_cards_show_the_numbers_and_say_no_data_for_a_missing_count():
     row = {"players_now": 7984, "now_hour": 11, "high_24h": 15229, "high_since": 15229}
     cards = game_page.player_cards(row)
-    assert cards[0] == ("Players now", "7,984", "counted at hour 11")
+    assert [card[0] for card in cards] == ["Players now", LAST_24H, HIGHEST_ALL]
+    assert cards[0][1] == "7,984"
     assert cards[1][1] == "15,229"
+    assert "not Steam's all-time peak" in cards[2][2]  # the honest note is a hover text
     none = {"players_now": None, "now_hour": None, "high_24h": None, "high_since": None}
     cards = game_page.player_cards(none)
-    assert cards[0] == ("Players now", "no data", "no player data")
+    assert cards[0][1] == "no data"
     assert cards[2][1] == "no data"
 
 
@@ -422,7 +386,6 @@ def test_the_newest_run_is_found_when_its_id_has_seven_decimals():
     )
     assert data.player_summary(df, load_id).loc[0, "players_now"] == 8500
     assert len(game_page.zoom_window(df, load_id, 48)) == 1
-    assert len(data.window_high(df, load_id, hours=(0, 23))) == 1
 
 
 def test_game_categories_reads_every_game_and_lower_cases_the_columns():
@@ -503,35 +466,84 @@ def test_total_history_with_the_real_id_is_found_as_now():
     assert row["players_now"] == 9000
 
 
-def test_review_cards_have_the_count_next_to_the_percent_and_no_players_card():
-    row = {
-        "price_final": 15.0, "price_initial": 20.0, "discount_percent": 25, "is_free": False,
-        "pct_positive": 90.0, "pct_positive_change": 0.0, "total_reviews": 200,
-        "pct_positive_recent": None, "recent_total": 6,
-    }
-    cards = game_page.review_cards(row)
-    assert [card[0] for card in cards] == [
-        "Price now", "Positive reviews, all time", "Positive reviews, last 30 days",
-    ]
-    assert cards[0][1] == "€15.00"
-    assert cards[0][3] == "Regular price €20.00, discount 25%"
-    assert cards[1][1] == "90.0%"
-    assert cards[1][2] is None  # a change of 0 shows no arrow
-    assert cards[1][3] == "of 200 reviews (no change since the previous run)"
-    assert cards[2][1] == "no data"  # missing is not 0%
-    assert cards[2][3] == "of 6 reviews"
-
-
-def test_the_highest_overall_name_is_the_same_on_the_cards_and_in_the_table():
+def test_the_names_of_the_highs_are_the_same_on_the_cards_and_in_the_table():
     row = {"players_now": 1, "now_hour": 1, "high_24h": 1, "high_since": 1}
-    assert game_page.player_cards(row)[2][0] == HIGHEST_ALL
+    cards = game_page.player_cards(row)
+    assert (cards[1][0], cards[2][0]) == (LAST_24H, HIGHEST_ALL)
     summary = pd.DataFrame(
         {
             "name": ["A"], "genres_text": ["X"], "players_now": [1], "high_24h": [1],
             "high_since": [1], "now_hour": [1],
         }
     )
-    assert HIGHEST_ALL in tab_games.ranking_table(summary).columns
+    table = tab_games.ranking_table(summary)
+    assert LAST_24H in table.columns and HIGHEST_ALL in table.columns
+    assert list(tab_games.RANK_BY) == ["Players now", LAST_24H, HIGHEST_ALL]
+
+
+def test_player_bars_say_no_data_and_never_draw_a_zero_for_a_missing_count():
+    row = {"players_now": None, "high_24h": 36864, "high_since": 46254}
+    rows = game_page.player_bars(row)
+    assert rows[0] == ("Playing now", 0, "no data")  # empty bar, the words say why
+    assert rows[1] == (LAST_24H, 36864.0, "36,864")
+    assert rows[2][2] == "46,254"
+
+
+def test_number_bars_has_one_bar_and_one_number_per_row_in_the_given_order():
+    spec = charts.number_bars([("A", 10.0, "10"), ("B", 0, "no data")]).to_dict()
+    rows = next(iter(spec["datasets"].values()))
+    assert [r["text"] for r in rows] == ["10", "no data"]
+    assert spec["layer"][0]["encoding"]["y"]["sort"] == ["A", "B"]
+
+
+def test_review_rows_keep_the_count_next_to_the_percent_and_a_missing_percent_stays_missing():
+    row = {
+        "pct_positive": 89.8, "total_reviews": 268065,
+        "pct_positive_recent": None, "recent_total": 0,
+    }
+    rows = game_page.review_rows(row)
+    assert rows[0] == ("All time", 89.8, "268,065 reviews")
+    assert rows[1][0] == "Last 30 days"
+    assert pd.isna(rows[1][1])  # no bar and 'no data', not 0%
+    assert rows[1][2] == "0 reviews"  # a real zero count stays 0
+
+
+def test_sentiment_bar_splits_100_into_positive_and_negative():
+    spec = charts.sentiment_bar(80.6).to_dict()
+    rows = next(iter(spec["datasets"].values()))
+    assert [r["part"] for r in rows] == ["Positive", "Negative"]
+    assert round(rows[1]["share"], 1) == 19.4
+
+
+def test_line_chart_x_axis_shows_the_hour_and_the_date_only_at_midnight():
+    start = pd.Timestamp("2026-12-13 20:00")
+    df = pd.DataFrame(
+        {
+            "run_time": [start + timedelta(hours=h) for h in range(48)],
+            "player_count": list(range(48)),
+        }
+    )
+    axis = charts.line_chart(df, "player_count", "Players").to_dict()["encoding"]["x"]["axis"]
+    # tickCount={"interval": "hour", "step": n} blanks the whole chart (Vega error), so the
+    # label positions are listed: 48 hours gives a label every 6 hours, from midnight.
+    assert "tickCount" not in axis
+    assert [v["hours"] for v in axis["values"]] == [0, 6, 12, 18, 0, 6, 12, 18]
+    assert "hours(datum.value) == 0" in axis["labelExpr"]
+    assert axis["labelFontSize"] >= 14
+
+
+def test_tick_values_are_whole_hours_and_a_week_has_one_label_a_day():
+    start = pd.Timestamp("2026-12-08 08:00")
+    week = pd.DataFrame({"run_time": [start + timedelta(hours=h) for h in range(168)]})
+    values = charts.tick_values(week)
+    assert {v.hours for v in values} == {0}  # one label a day, at midnight
+    assert len(values) == 7
+    one = pd.DataFrame({"run_time": [start]})
+    assert [v.hours for v in charts.tick_values(one)] == [8]  # a single run still has a label
+
+
+def test_the_scroll_script_looks_for_the_anchor_of_the_game_title():
+    assert "getElementById('selected-game')" in scroll.script("selected-game")
 
 
 class FakeRaw:

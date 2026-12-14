@@ -167,19 +167,6 @@ def player_summary(df, load_id):
     return out.reset_index()
 
 
-def window_high(df, load_id, hours):
-    """The highest player count per game among the counts taken in the hours (first, last).
-
-    df comes from player_history(). Both hours are included: it is the Stockholm hour in
-    which the count was taken. Runs newer than load_id are left out. A game with no count
-    in the window is missing from the result, or NaN: that is no data, never 0.
-    """
-    first, last = hours
-    work = df[run_seconds(df["load_id"]) <= now_seconds(load_id)]
-    work = work[work["collected_hour_local"].between(first, last)]
-    return work.groupby("steam_appid")["player_count"].max().rename("high_window")
-
-
 def with_categories(summary, categories):
     """Add categories_text to the player summary. A game with no row keeps no data (NaN)."""
     cats = categories[["steam_appid", "categories_text"]].astype({"steam_appid": int})

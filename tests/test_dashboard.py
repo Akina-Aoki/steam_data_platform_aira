@@ -7,6 +7,7 @@ import pandas as pd
 import charts
 import data
 import fmt
+import game_page
 import story
 import tab_games
 
@@ -134,12 +135,12 @@ def test_age_text_is_plain_words():
     assert fmt.age_text(timedelta(days=2, hours=3)) == "2 d 3 h"
 
 
-def test_player_history_asks_from_a_day_with_a_bind_value_and_sorts_runs_as_numbers():
+def test_player_history_asks_from_a_day_up_to_now_with_bind_values():
     conn = FakeConn(pd.DataFrame({"STEAM_APPID": [1], "PLAYER_COUNT": [None]}))
-    df = data.player_history(conn, pd.Timestamp("2026-12-13"))
+    df = data.player_history(conn, pd.Timestamp("2026-12-13"), "1797246015.7436213")
     sql, params, ttl = conn.calls[0]
-    assert params == ["2026-12-13"]
-    assert "2026-12-13" not in sql
+    assert params == ["2026-12-13", "1797246015.7436213"]
+    assert "2026-12-13" not in sql and "1797246015" not in sql
     assert "try_to_double(load_id)" in sql
     assert ttl == data.TTL
     assert list(df.columns) == ["steam_appid", "player_count"]
@@ -361,3 +362,75 @@ def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
     assert list(table["Game"]) == ["B", "A"]  # C has no count in the window
     assert list(table["Highest in window"]) == [400, 100]
     assert pd.isna(table.loc[table["Game"] == "B", "Players now"].iloc[0])  # no data, not 0
+
+
+def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():
+    summary = pd.DataFrame(
+        {"steam_appid": [1, 2], "name": ["A", "B"], "players_now": [10, 20], "high_24h": [30, 40]}
+    )
+    games = pd.DataFrame(
+        {
+            "steam_appid": [1, 2],
+            "pct_positive": [80.0, 90.0],
+            "total_reviews": [100, 200],
+            "pct_positive_recent": [70.0, None],
+            "recent_total": [5, 6],
+        }
+    )
+    row = tab_games.game_row(summary, games, 2)
+    assert row["name"] == "B"
+    assert pd.isna(row["pct_positive_recent"])
+    assert story.game_headline(row) == (
+        "B has 20 players now, 50% below its 24 h high. "
+        "Reviews: 90.0% positive over all time (200 reviews)."
+    )
+
+
+def test_plain_says_no_data_and_escapes_the_dollar_sign():
+    assert fmt.plain(None) == "no data"
+    assert fmt.plain("costs $5 or $10") == "costs \\$5 or \\$10"
+
+
+def test_game_profile_asks_with_a_bind_value():
+    conn = FakeConn(pd.DataFrame({"STEAM_APPID": [281990], "WEBSITE": [None]}))
+    df = data.game_profile(conn, 281990)
+    sql, params, _ttl = conn.calls[0]
+    assert params == [281990]
+    assert "281990" not in sql
+    assert list(df.columns) == ["steam_appid", "website"]
+
+
+def test_info_lines_have_the_app_id_and_say_no_data_for_what_is_missing():
+    profile = {"categories_text": None}
+    lines = game_page.info_lines(profile, "Strategy", 281990, "1797231642.6827362")
+    assert lines == [
+        ("App ID", "281990"),
+        ("Genres", "Strategy"),
+        ("Categories", "no data"),
+        ("Last record update", "2026-12-14 08:00 (Stockholm time)"),
+    ]
+    assert game_page.store_url(281990) == "https://store.steampowered.com/app/281990"
+
+
+def test_player_cards_show_the_numbers_and_say_no_data_for_a_missing_count():
+    row = {"players_now": 7984, "now_hour": 11, "high_24h": 15229, "high_since": 15229}
+    cards = game_page.player_cards(row)
+    assert cards[0] == ("Players now", "7,984", "counted at hour 11")
+    assert cards[1][1] == "15,229"
+    none = {"players_now": None, "now_hour": None, "high_24h": None, "high_since": None}
+    cards = game_page.player_cards(none)
+    assert cards[0] == ("Players now", "no data", "no player data")
+    assert cards[2][1] == "no data"
+
+
+def test_zoom_window_keeps_the_last_hours_before_now_and_none_keeps_all_up_to_now():
+    now = 1_800_000_000
+    df = pd.DataFrame(
+        {
+            "load_id": [f"{now - h * 3600}.5" for h in (100, 10, 0, -1)],  # -1 is a newer run
+            "player_count": [1, 2, 3, 4],
+        }
+    )
+    assert list(game_page.zoom_window(df, f"{now}.5", 48)["player_count"]) == [2, 3]
+    assert list(game_page.zoom_window(df, f"{now}.5", None)["player_count"]) == [1, 2, 3]
+

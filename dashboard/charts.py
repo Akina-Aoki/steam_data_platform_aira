@@ -67,7 +67,15 @@ def add_segments(df, by=None, gap_minutes=GAP_MINUTES):
     return out
 
 
-def line_chart(df, column, title, *, by=None, zero=True):
+def tick_step(hours):
+    """Hours between two labels on the time axis, so the axis has about 12 labels at most."""
+    for step in (1, 2, 3, 6, 12):
+        if hours / step <= 12:
+            return step
+    return 24
+
+
+def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     """A line over the runs, broken where runs are missing. One line per `by` value.
 
     A row with no value is left out, so it is a gap and never a 0. The dots stay,
@@ -75,11 +83,12 @@ def line_chart(df, column, title, *, by=None, zero=True):
     """
     df = df.assign(**{column: pd.to_numeric(df[column], errors="coerce")})
     df = add_segments(df.dropna(subset=[column]), by)
+    y_axis = alt.Axis(format=",d", tickMinStep=1) if whole else alt.Axis()
     encode = {
-        "x": alt.X("run_time:T", title=None),
-        "y": alt.Y(f"{column}:Q", title=title, scale=alt.Scale(zero=zero)),
+        "x": alt.X("run_time:T", title=None, axis=alt.Axis(format="%d %b %H:%M")),
+        "y": alt.Y(f"{column}:Q", title=title, scale=alt.Scale(zero=zero), axis=y_axis),
         "tooltip": [
-            alt.Tooltip("run_time:T", title="Run start"),
+            alt.Tooltip("run_time:T", title="Run start", format="%Y-%m-%d %H:%M"),
             alt.Tooltip(f"{column}:Q", title=title),
         ],
     }

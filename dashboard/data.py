@@ -99,9 +99,11 @@ def game_history(conn, steam_appid):
     return _query(conn, sql, [int(steam_appid)])
 
 
-def player_history(conn, since):
-    """Player counts of all games, every run from the day `since` (a Timestamp).
+def player_history(conn, since, load_id):
+    """Player counts of all games, every run from the day `since` (a Timestamp) up to `load_id`.
 
+    load_id is "now". It is a parameter on purpose: it is part of the cache key, so this
+    result always belongs to the same run as the rest of the page.
     Never add these rows up across runs. A total is made inside one run.
     """
     sql = f"""
@@ -109,9 +111,20 @@ def player_history(conn, since):
                snapshot_hour_local, player_count, collected_hour_local
         from {MARTS}.MART_GAME_DETAIL
         where snapshot_date >= to_date(?)
+          and try_to_double(load_id) <= try_to_double(?)
         order by try_to_double(load_id), steam_appid
     """
-    return _query(conn, sql, [since.strftime("%Y-%m-%d")])
+    return _query(conn, sql, [since.strftime("%Y-%m-%d"), load_id])
+
+
+def game_profile(conn, steam_appid):
+    """The info card of one game (website, description, categories) from mart_game_profile."""
+    sql = f"""
+        select steam_appid, name, website, short_description, categories_text
+        from {MARTS}.MART_GAME_PROFILE
+        where steam_appid = ?
+    """
+    return _query(conn, sql, [int(steam_appid)])
 
 
 def sort_portfolio(df):

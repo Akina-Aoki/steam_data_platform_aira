@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+import connection
 import data
 import fmt
 import tab_game
@@ -12,7 +13,7 @@ import tab_portfolio
 st.set_page_config(page_title="Steam games dashboard", layout="wide")
 st.title("Steam games dashboard")
 
-conn = st.connection("snowflake")
+conn = connection.Connection(st.connection("snowflake"))
 load_id = data.latest_run(conn).iloc[0]["load_id"]
 started = data.run_started(load_id)
 age = fmt.age_text(data.run_age(load_id))

@@ -66,10 +66,11 @@ ZOOM = {"48 h": 48, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
 
 def zoom_window(df, load_id, hours):
     """The runs of the last `hours` hours before now. hours=None keeps all runs up to now."""
-    seconds = pd.to_numeric(df["load_id"])
-    keep = seconds <= float(load_id)
+    seconds = data.run_seconds(df["load_id"])
+    now = data.now_seconds(load_id)
+    keep = seconds <= now
     if hours is not None:
-        keep &= seconds > float(load_id) - hours * 3600
+        keep &= seconds > now - hours * 3600
     return df[keep]
 
 

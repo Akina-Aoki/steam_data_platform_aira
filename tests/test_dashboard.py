@@ -434,3 +434,21 @@ def test_zoom_window_keeps_the_last_hours_before_now_and_none_keeps_all_up_to_no
     assert list(game_page.zoom_window(df, f"{now}.5", 48)["player_count"]) == [2, 3]
     assert list(game_page.zoom_window(df, f"{now}.5", None)["player_count"]) == [1, 2, 3]
 
+
+def test_the_newest_run_is_found_when_its_id_has_seven_decimals():
+    """2026-12-14: float() and pd.to_numeric read this id with a different last digit,
+    so the newest run was not equal to itself and 'players now' was empty."""
+    load_id = "1797246015.7436213"
+    df = pd.DataFrame(
+        {
+            "steam_appid": [1],
+            "name": ["Stellaris"],
+            "genres_text": ["Strategy"],
+            "load_id": [load_id],
+            "player_count": [8500],
+            "collected_hour_local": [12],
+        }
+    )
+    assert data.player_summary(df, load_id).loc[0, "players_now"] == 8500
+    assert len(game_page.zoom_window(df, load_id, 48)) == 1
+    assert len(data.window_high(df, load_id)) == 1

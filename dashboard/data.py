@@ -157,6 +157,20 @@ def run_started(load_id):
     return stamp.tz_convert("Europe/Stockholm")
 
 
+def run_seconds(load_ids):
+    """Unix seconds of load_ids (text). One reader for the whole column.
+
+    Never compare a column read here with float(load_id): the last digit can differ,
+    and then a run is not equal to itself.
+    """
+    return pd.to_numeric(pd.Series(load_ids, dtype="object"))
+
+
+def now_seconds(load_id):
+    """The same reader, for one load_id (the run that is 'now')."""
+    return run_seconds([load_id]).iloc[0]
+
+
 def add_run_time(df):
     """Add run_time: the start of each run as Stockholm wall-clock time.
 
@@ -178,9 +192,9 @@ def player_summary(df, load_id):
     "Highest" is the highest of our hourly samples, not Steam's real peak.
     A missing count stays NaN (no data). A real 0 stays 0.
     """
-    now = float(load_id)
+    now = now_seconds(load_id)
     work = df.copy()
-    work["seconds"] = pd.to_numeric(work["load_id"])
+    work["seconds"] = run_seconds(work["load_id"])
     work = work[work["seconds"] <= now]
     last_day = work[work["seconds"] > now - 24 * 3600]
     current = work[work["seconds"] == now].set_index("steam_appid")
@@ -204,7 +218,7 @@ def window_high(df, load_id, day=None, hours=None):
     Runs newer than load_id are left out. A game with no count in the window is missing
     from the result, or NaN: that is no data, never 0.
     """
-    work = df[pd.to_numeric(df["load_id"]) <= float(load_id)]
+    work = df[run_seconds(df["load_id"]) <= now_seconds(load_id)]
     if day is not None:
         work = work[work["snapshot_date"].astype(str) == str(day)]
     if hours is not None:

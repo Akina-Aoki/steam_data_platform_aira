@@ -99,6 +99,21 @@ def game_history(conn, steam_appid):
     return _query(conn, sql, [int(steam_appid)])
 
 
+def player_history(conn, since):
+    """Player counts of all games, every run from the day `since` (a Timestamp).
+
+    Never add these rows up across runs. A total is made inside one run.
+    """
+    sql = f"""
+        select steam_appid, name, genres_text, load_id, snapshot_date,
+               snapshot_hour_local, player_count, collected_hour_local
+        from {MARTS}.MART_GAME_DETAIL
+        where snapshot_date >= to_date(?)
+        order by try_to_double(load_id), steam_appid
+    """
+    return _query(conn, sql, [since.strftime("%Y-%m-%d")])
+
+
 def sort_portfolio(df):
     """Price bands in the fixed order. Years as numbers, text years last."""
     if df.empty:
@@ -141,6 +156,31 @@ def add_run_time(df):
     out["run_time"] = stamps.dt.tz_convert("Europe/Stockholm").dt.tz_localize(None)
     return out
 
+
+def player_summary(df, load_id):
+    """One row per game: players now, highest in the last 24 hours, highest since the start.
+
+    df comes from player_history(). load_id is "now" (from latest_run()), so runs newer
+    than now are ignored. Time is the load_id as a number, never snapshot_hour_local.
+    "Highest" is the highest of our hourly samples, not Steam's real peak.
+    A missing count stays NaN (no data). A real 0 stays 0.
+    """
+    now = float(load_id)
+    work = df.copy()
+    work["seconds"] = pd.to_numeric(work["load_id"])
+    work = work[work["seconds"] <= now]
+    last_day = work[work["seconds"] > now - 24 * 3600]
+    current = work[work["seconds"] == now].set_index("steam_appid")
+
+    out = work.groupby("steam_appid").agg(
+        name=("name", "last"),
+        genres_text=("genres_text", "last"),
+        high_since=("player_count", "max"),
+    )
+    out["players_now"] = current["player_count"]
+    out["now_hour"] = current["collected_hour_local"]
+    out["high_24h"] = last_day.groupby("steam_appid")["player_count"].max()
+    return out.reset_index()
 
 
 STALE_HOURS = 2  # the page warns when the newest run is older than this

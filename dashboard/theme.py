@@ -13,6 +13,9 @@ BAR_COLOR = BLUE
 CHART_HEIGHT = 250
 NO_DATA = "no data"  # shown for a missing value, never 0
 JUMP = pd.Timestamp("2026-11-02")  # review totals start to count all languages
+TRACKING_START = pd.Timestamp("2026-12-13")  # Dagster runs 24/7 from this Stockholm day
+GAP_MINUTES = 90  # a line breaks where two runs are further apart than this
+PAGE_TITLE = "Paradox games on Steam"
 
 # (group_type in mart_portfolio_overview, title, note under the chart)
 SPLITS = [

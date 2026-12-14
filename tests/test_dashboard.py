@@ -4,8 +4,10 @@ from datetime import timedelta
 
 import pandas as pd
 
+import charts
 import data
 import fmt
+import story
 
 
 class FakeConn:
@@ -100,8 +102,7 @@ def test_price_text_separates_free_no_price_and_a_price():
 def test_change_text_is_none_when_missing_and_keeps_the_sign():
     assert fmt.change_text(None) is None
     assert fmt.change_text(-2984) == "-2,984"
-    assert fmt.change_text(0.0, 1, " points") == "+0.0 points"
-
+    assert fmt.change_text(0.0, 1, " points") is None
 
 def test_review_columns_keep_the_count_next_to_the_percent():
     df = pd.DataFrame(
@@ -130,3 +131,147 @@ def test_age_text_is_plain_words():
     assert fmt.age_text(timedelta(minutes=45)) == "45 min"
     assert fmt.age_text(timedelta(hours=2, minutes=5)) == "2 h 5 min"
     assert fmt.age_text(timedelta(days=2, hours=3)) == "2 d 3 h"
+
+
+def test_player_history_asks_from_a_day_with_a_bind_value_and_sorts_runs_as_numbers():
+    conn = FakeConn(pd.DataFrame({"STEAM_APPID": [1], "PLAYER_COUNT": [None]}))
+    df = data.player_history(conn, pd.Timestamp("2026-12-13"))
+    sql, params, ttl = conn.calls[0]
+    assert params == ["2026-12-13"]
+    assert "2026-12-13" not in sql
+    assert "try_to_double(load_id)" in sql
+    assert ttl == data.TTL
+    assert list(df.columns) == ["steam_appid", "player_count"]
+
+
+def test_player_summary_has_now_24h_and_since_start_and_keeps_no_data_and_zero_apart():
+    now = 1_800_000_000
+    hour = 3600
+    rows = [
+        # (game, name, genres, seconds, players, hour of the count)
+        (1, "A", "Strategy", now - 48 * hour, 500, 5),   # old high, outside the 24 hours
+        (1, "A", "Strategy", now - 10 * hour, 300, 14),  # the high of the last 24 hours
+        (1, "A", "Strategy", now, 100, 8),               # now
+        (1, "A", "Strategy", now + hour, 999, 9),        # newer than now, ignored
+        (2, "B", None, now - 5 * hour, 0, 9),            # a real zero
+        (2, "B", None, now, None, None),                 # no count now
+        (3, "C", None, now, None, None),                 # never a count
+    ]
+    df = pd.DataFrame(
+        rows,
+        columns=["steam_appid", "name", "genres_text", "seconds", "player_count",
+                 "collected_hour_local"],
+    )
+    df["load_id"] = df["seconds"].astype(str) + ".5"
+    df = df.drop(columns="seconds")
+
+    out = data.player_summary(df, f"{now}.5").set_index("steam_appid")
+
+    assert out.loc[1, "players_now"] == 100
+    assert out.loc[1, "high_24h"] == 300
+    assert out.loc[1, "high_since"] == 500
+    assert out.loc[1, "now_hour"] == 8
+    assert pd.isna(out.loc[2, "players_now"])  # no data stays no data
+    assert out.loc[2, "high_24h"] == 0  # a real zero stays 0
+    assert out.loc[2, "high_since"] == 0
+    assert pd.isna(out.loc[3, "high_since"])
+
+
+def test_add_segments_breaks_where_two_runs_are_more_than_90_minutes_apart():
+    start = pd.Timestamp("2026-12-14 08:00")
+    df = pd.DataFrame({"run_time": [start + timedelta(hours=h) for h in [0, 1, 2, 4, 5]]})
+    out = charts.add_segments(df)
+    assert list(out["segment"]) == [0, 0, 0, 1, 1]
+
+
+def test_add_segments_counts_each_game_on_its_own():
+    start = pd.Timestamp("2026-12-14 08:00")
+    df = pd.DataFrame(
+        {
+            "game": ["A", "A", "A", "B", "B", "B"],
+            "run_time": [start + timedelta(hours=h) for h in [0, 1, 3, 0, 1, 2]],
+        }
+    )
+    out = charts.add_segments(df, by="game").sort_values(["game", "run_time"])
+    assert list(out["segment"]) == [0, 0, 1, 0, 0, 0]
+
+
+def test_line_chart_leaves_a_missing_value_out_as_a_gap_and_never_draws_a_zero():
+    start = pd.Timestamp("2026-12-14 08:00")
+    df = pd.DataFrame(
+        {
+            "run_time": [start + timedelta(hours=h) for h in range(4)],
+            "player_count": [10, None, 30, 40],
+        }
+    )
+    spec = charts.line_chart(df, "player_count", "Players").to_dict()
+    rows = next(iter(spec["datasets"].values()))
+    assert [r["player_count"] for r in rows] == [10, 30, 40]
+    assert [r["segment"] for r in rows] == [0, 1, 1]
+
+
+def test_most_played_headline_names_the_top_game_and_its_share_and_skips_no_data():
+    summary = pd.DataFrame(
+        {"name": ["A", "B", "C"], "players_now": [100, 300, None]}
+    )
+    assert story.most_played_headline(summary) == (
+        "B has the most players now: 300, 75% of the 400 players in the 2 games with a count."
+    )
+
+
+def test_most_played_headline_with_no_count_or_only_zeros_never_invents_a_number():
+    none = pd.DataFrame({"name": ["A"], "players_now": [None]})
+    zeros = pd.DataFrame({"name": ["A", "B"], "players_now": [0, 0]})
+    assert story.most_played_headline(none) == "No game has a player count in the newest run."
+    assert "show 0 players" in story.most_played_headline(zeros)
+
+
+def test_game_headline_has_players_against_the_24h_high_and_counts_next_to_percents():
+    row = {
+        "name": "Stellaris", "players_now": 7677, "high_24h": 8725,
+        "pct_positive": 85.2, "total_reviews": 140998,
+        "pct_positive_recent": 45.5, "recent_total": 1152,
+    }
+    assert story.game_headline(row) == (
+        "Stellaris has 7,677 players now, 12% below its 24 h high. "
+        "Reviews: 85.2% positive over all time (140,998 reviews), "
+        "45.5% in the last 30 days (1,152 reviews)."
+    )
+
+
+def test_game_headline_says_no_data_and_does_not_show_a_zero_for_missing_values():
+    row = {
+        "name": "Afterworld", "players_now": None, "high_24h": None,
+        "pct_positive": None, "total_reviews": None,
+        "pct_positive_recent": None, "recent_total": None,
+    }
+    assert story.game_headline(row) == (
+        "Afterworld has no player count in the newest run. No review data."
+    )
+
+
+def test_game_headline_at_the_high_and_without_recent_reviews():
+    row = {
+        "name": "A", "players_now": 50, "high_24h": 50,
+        "pct_positive": 90.0, "total_reviews": 10,
+        "pct_positive_recent": None, "recent_total": None,
+    }
+    assert story.game_headline(row) == (
+        "A has 50 players now, at its 24 h high. "
+        "Reviews: 90.0% positive over all time (10 reviews)."
+    )
+
+
+def test_a_change_of_zero_shows_no_arrow_and_the_caption_says_so():
+    assert fmt.change_text(0) is None
+    assert fmt.change_text(0.04, 1) is None  # rounds to 0.0
+    assert fmt.change_caption(0.0, 1) == " (no change since the previous run)"
+    assert fmt.change_caption(None) == " (no change data)"
+    assert fmt.change_caption(-373) == " (change since the previous run)"
+
+
+def test_hour_text_needs_a_player_count():
+    assert fmt.hour_text(8, 7677) == "counted at hour 8"
+    assert fmt.hour_text(8, None) == "no player data"
+    assert fmt.hour_text(None, 5) == "no player data"
+    assert fmt.hour_text(8, 0) == "counted at hour 8"  # a real zero still has an hour

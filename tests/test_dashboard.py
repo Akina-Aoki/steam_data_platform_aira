@@ -293,7 +293,7 @@ def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count()
     table = tab_games.ranking_table(summary)
     assert list(table["Game"]) == ["A", "B", "D"]  # C has no count and is not ranked
     assert list(table["Rank"]) == [1, 2, 3]
-    assert list(table["Players now"]) == [300, 10, 0]  # a real 0 is ranked, last
+    assert list(table["Players now"]) == ["300", "10", "0"]  # a real 0 is ranked, last
     assert table.loc[table["Game"] == "A", "Genres"].iloc[0] == "no data"
 
 
@@ -360,8 +360,8 @@ def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
     )
     table = tab_games.ranking_table(summary, "high_window")
     assert list(table["Game"]) == ["B", "A"]  # C has no count in the window
-    assert list(table["Highest in window"]) == [400, 100]
-    assert pd.isna(table.loc[table["Game"] == "B", "Players now"].iloc[0])  # no data, not 0
+    assert list(table["Highest in window"]) == ["400", "100"]
+    assert table.loc[table["Game"] == "B", "Players now"].iloc[0] == "no data"  # not 0
 
 
 def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():
@@ -434,3 +434,21 @@ def test_zoom_window_keeps_the_last_hours_before_now_and_none_keeps_all_up_to_no
     assert list(game_page.zoom_window(df, f"{now}.5", 48)["player_count"]) == [2, 3]
     assert list(game_page.zoom_window(df, f"{now}.5", None)["player_count"]) == [1, 2, 3]
 
+
+def test_the_newest_run_is_found_when_its_id_has_seven_decimals():
+    """2026-12-14: float() and pd.to_numeric read this id with a different last digit,
+    so the newest run was not equal to itself and 'players now' was empty."""
+    load_id = "1797246015.7436213"
+    df = pd.DataFrame(
+        {
+            "steam_appid": [1],
+            "name": ["Stellaris"],
+            "genres_text": ["Strategy"],
+            "load_id": [load_id],
+            "player_count": [8500],
+            "collected_hour_local": [12],
+        }
+    )
+    assert data.player_summary(df, load_id).loc[0, "players_now"] == 8500
+    assert len(game_page.zoom_window(df, load_id, 48)) == 1
+    assert len(data.window_high(df, load_id)) == 1

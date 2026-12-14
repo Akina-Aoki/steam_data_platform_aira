@@ -5,6 +5,7 @@ import streamlit as st
 import data
 import fmt
 import tab_game
+import tab_games
 import tab_genres
 import tab_portfolio
 
@@ -23,7 +24,7 @@ if data.is_stale(load_id):
     )
 
 # One entry per tab. A new tab is one line here and one module.
-TABS = {"Portfolio": tab_portfolio, "Genres": tab_genres, "Game": tab_game}
+TABS = {"Portfolio": tab_portfolio, "Genres": tab_genres, "Games": tab_games,"Game": tab_game}
 for tab, module in zip(st.tabs(list(TABS)), TABS.values()):
     with tab:
         module.render(conn, load_id)

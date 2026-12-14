@@ -8,6 +8,7 @@ import charts
 import data
 import fmt
 import story
+import tab_games
 
 
 class FakeConn:
@@ -275,3 +276,21 @@ def test_hour_text_needs_a_player_count():
     assert fmt.hour_text(8, None) == "no player data"
     assert fmt.hour_text(None, 5) == "no player data"
     assert fmt.hour_text(8, 0) == "counted at hour 8"  # a real zero still has an hour
+
+
+def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count():
+    summary = pd.DataFrame(
+        {
+            "name": ["B", "A", "C", "D"],
+            "genres_text": ["X", None, "Y", "Z"],
+            "players_now": [10, 300, None, 0],
+            "high_24h": [20, 300, None, 5],
+            "high_since": [50, 400, None, 5],
+            "now_hour": [8, 8, None, 8],
+        }
+    )
+    table = tab_games.ranking_table(summary)
+    assert list(table["Game"]) == ["A", "B", "D"]  # C has no count and is not ranked
+    assert list(table["Rank"]) == [1, 2, 3]
+    assert list(table["Players now"]) == [300, 10, 0]  # a real 0 is ranked, last
+    assert table.loc[table["Game"] == "A", "Genres"].iloc[0] == "no data"

@@ -117,6 +117,41 @@ models:
         description: player_count minus the value of the previous run of the same game. NULL when there is no previous run, a count is missing, or counts_all_languages differs.
 
 
+  - name: mart_game_profile
+    description: >
+      (Business): The small info card of a game: its website, a short description and its Steam categories.
+      (Technical): One row per game, from the newest row of each game (int_steam__games_latest).
+      It does not change from run to run, so it has no load_id. The category list is readable text.
+      A missing value stays NULL, never an empty text.
+
+    data_tests:
+      # The same games as dim_game, once each. Fails if a game is lost or doubled.
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('dim_game')
+
+    columns:
+      - name: steam_appid
+        description: Steam id of the game. One row per game.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: name
+        description: Name of the game.
+        data_tests:
+          - not_null
+
+      - name: website
+        description: Website of the game. NULL when there is none.
+
+      - name: short_description
+        description: Short description of the game, with HTML characters decoded.
+
+      - name: categories_text
+        description: Steam categories as text, for example Single-player, Steam Achievements. NULL when there are none.
+
+
   - name: mart_portfolio_overview
     description: >
       (Business): The big picture of the whole Steam catalogue, for someone who wants to compare kinds of games, not look at one game at a time.

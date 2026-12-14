@@ -148,7 +148,7 @@ def render_game(conn, history, shown, appid, load_id):
     """One game in a box: name, players, reviews, About (with the price)."""
     row = game_row(shown, data.games(conn, load_id), appid)
     profile = data.game_profile(conn, appid)
-    with st.container(border=True):
+    with st.container(key="game_box"):
         st.title(plain(row["name"]), anchor=GAME_ANCHOR)
         if bool(row["coming_soon"]):
             st.caption("Not released yet.")
@@ -167,10 +167,12 @@ def render_game(conn, history, shown, appid, load_id):
 
 
 def render(conn, load_id):
-    title, genre_box, category_box = st.columns([5, 2, 2], vertical_alignment="center")
-    title.title(PAGE_TITLE, anchor=PAGE_ID)
-    with st.container(key="description"):
-        st.markdown("\n".join(f"- {sentence}" for sentence in DESCRIPTION))
+    # The hero: title, filters and the bullets. The CSS draws the moving scene behind it.
+    with st.container(key="hero"):
+        title, genre_box, category_box = st.columns([5, 2, 2], vertical_alignment="center")
+        title.title(PAGE_TITLE, anchor=PAGE_ID)
+        with st.container(key="description"):
+            st.markdown("\n".join(f"- {sentence}" for sentence in DESCRIPTION))
     header.stale_warning(load_id)
 
     history = data.player_history(conn, TRACKING_START, load_id)

@@ -320,6 +320,22 @@ def test_description_is_four_bullets_one_sentence_each():
     assert all(sentence.endswith((".", "?")) for sentence in DESCRIPTION)
 
 
+def test_css_draws_the_hero_with_css_only_and_respects_reduced_motion():
+    css = style.css()
+    assert ".st-key-hero" in css and ".st-key-game_box" in css
+    assert css.count("data:image/svg+xml") == 4  # invaders and a heart, no image file
+    assert "prefers-reduced-motion" in css
+    assert "<script" not in css
+    assert "url(http" not in css and 'url("http' not in css  # no picture is loaded from a server
+
+
+def test_sprite_has_one_square_per_pixel():
+    url = style.sprite(["#.#", ".#."], "#fff")
+    assert url.startswith('url("data:image/svg+xml,')
+    assert url.count("%3Crect") == 3  # three '#' in the art
+    assert "%23fff" in url  # the colour is encoded, a raw # would end the url
+
+
 def test_css_colours_the_title_and_each_number_card():
     css = style.css()
     assert f"h1#{PAGE_ID}" in css

@@ -74,7 +74,7 @@ def pills_html(label, values, background, color):
     if not values:
         return head + f"<div style='font-size:1.1rem;color:{DARK};'>{NO_DATA}</div>"
     pills = "".join(
-        f"<span style='display:inline-block;background:{background};color:{color};"
+        f"<span class='pill' style='display:inline-block;background:{background};color:{color};"
         f"font-size:1.05rem;font-weight:600;padding:0.25rem 0.8rem;border-radius:999px;"
         f"margin:0 0.4rem 0.4rem 0;'>{safe(value)}</span>"
         for value in values

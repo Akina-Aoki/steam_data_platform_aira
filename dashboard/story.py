@@ -25,6 +25,16 @@ def most_played_headline(summary):
     )
 
 
+def highest_headline(summary, column, window):
+    """The sentence when the ranking is by a window, not by now. `window` is in plain
+    words, for example 'on 2026-12-13' or 'between hour 18 and 23'."""
+    counted = summary.dropna(subset=[column])
+    if counted.empty:
+        return f"No game has a player count {window}."
+    top = counted.loc[counted[column].idxmax()]
+    return f"{top['name']} had the highest count {window}: {count_text(top[column])} players."
+
+
 def game_headline(row):
     """The sentence above one game. `row` has the columns of data.player_summary()
     plus name, pct_positive, total_reviews, pct_positive_recent and recent_total.

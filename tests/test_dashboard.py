@@ -294,3 +294,70 @@ def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count()
     assert list(table["Rank"]) == [1, 2, 3]
     assert list(table["Players now"]) == [300, 10, 0]  # a real 0 is ranked, last
     assert table.loc[table["Game"] == "A", "Genres"].iloc[0] == "no data"
+
+
+def test_genre_options_lists_each_genre_once_in_order():
+    summary = pd.DataFrame({"genres_text": ["Simulation, Strategy", None, "RPG, Strategy"]})
+    assert tab_games.genre_options(summary) == ["RPG", "Simulation", "Strategy"]
+
+
+def test_filter_genres_keeps_a_game_once_and_nothing_chosen_keeps_all():
+    summary = pd.DataFrame(
+        {"name": ["A", "B", "C"], "genres_text": ["Simulation, Strategy", "RPG", None]}
+    )
+    both = tab_games.filter_genres(summary, ["Simulation", "Strategy"])
+    assert list(both["name"]) == ["A"]  # matches two chosen genres, still one row
+    assert list(tab_games.filter_genres(summary, ["RPG"])["name"]) == ["B"]
+    assert list(tab_games.filter_genres(summary, [])["name"]) == ["A", "B", "C"]
+
+
+def test_window_high_looks_only_at_the_window_and_ignores_newer_runs():
+    rows = [
+        # (game, load_id, day, hour of the count, players)
+        (1, "1000.5", "2026-12-13", 9, 100),
+        (1, "2000.5", "2026-12-13", 20, 300),
+        (1, "3000.5", "2026-12-14", 20, 200),
+        (1, "9000.5", "2026-12-14", 21, 999),  # newer than now
+        (2, "3000.5", "2026-12-14", 20, None),
+    ]
+    df = pd.DataFrame(
+        rows,
+        columns=["steam_appid", "load_id", "snapshot_date", "collected_hour_local",
+                 "player_count"],
+    )
+    on_day = data.window_high(df, "3000.5", day="2026-12-13")
+    assert on_day[1] == 300
+    assert 2 not in on_day.index  # no run that day: no data, not 0
+    evening = data.window_high(df, "3000.5", hours=(18, 23))
+    assert evening[1] == 300  # 999 is a newer run and is left out
+    assert pd.isna(evening[2])  # a run exists, but with no count
+    assert data.window_high(df, "3000.5", hours=(0, 12))[1] == 100
+
+
+def test_highest_headline_names_the_top_game_in_the_window():
+    summary = pd.DataFrame({"name": ["A", "B"], "high_window": [300, None]})
+    assert story.highest_headline(summary, "high_window", "on 2026-12-13") == (
+        "A had the highest count on 2026-12-13: 300 players."
+    )
+    none = pd.DataFrame({"name": ["A"], "high_window": [None]})
+    assert story.highest_headline(none, "high_window", "on 2026-12-13") == (
+        "No game has a player count on 2026-12-13."
+    )
+
+
+def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
+    summary = pd.DataFrame(
+        {
+            "name": ["A", "B", "C"],
+            "genres_text": ["X", "Y", "Z"],
+            "players_now": [10, None, 5],
+            "high_24h": [20, 50, None],
+            "high_since": [30, 60, None],
+            "now_hour": [8, None, 8],
+            "high_window": [100, 400, None],
+        }
+    )
+    table = tab_games.ranking_table(summary, "high_window")
+    assert list(table["Game"]) == ["B", "A"]  # C has no count in the window
+    assert list(table["Highest in window"]) == [400, 100]
+    assert pd.isna(table.loc[table["Game"] == "B", "Players now"].iloc[0])  # no data, not 0

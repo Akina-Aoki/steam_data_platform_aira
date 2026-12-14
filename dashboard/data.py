@@ -183,6 +183,22 @@ def player_summary(df, load_id):
     return out.reset_index()
 
 
+def window_high(df, load_id, day=None, hours=None):
+    """The highest player count per game inside a window. df comes from player_history().
+
+    day: the Stockholm day of the run, as text like "2026-12-13".
+    hours: (first, last), both included: the Stockholm hour in which the count was taken.
+    Runs newer than load_id are left out. A game with no count in the window is missing
+    from the result, or NaN: that is no data, never 0.
+    """
+    work = df[pd.to_numeric(df["load_id"]) <= float(load_id)]
+    if day is not None:
+        work = work[work["snapshot_date"].astype(str) == str(day)]
+    if hours is not None:
+        first, last = hours
+        work = work[work["collected_hour_local"].between(first, last)]
+    return work.groupby("steam_appid")["player_count"].max().rename("high_window")
+
 STALE_HOURS = 2  # the page warns when the newest run is older than this
 
 

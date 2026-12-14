@@ -1,4 +1,4 @@
-"""The Games tab: the games ranked by players, like SteamDB's most played."""
+"""The Games tab (ticket B3): the games ranked by players, like SteamDB's most played."""
 
 import pandas as pd
 import streamlit as st
@@ -7,26 +7,59 @@ import data
 import story
 from theme import NO_DATA, TRACKING_START
 
+# What the table can be ranked by: the label on the button and the column behind it.
+SINCE = f"Highest since {TRACKING_START:%d %b}"
+RANK_BY = {
+    "Players now": "players_now",
+    "Highest, last 24 h": "high_24h",
+    SINCE: "high_since",
+    "Highest on one day": "high_window",
+    "Highest in chosen hours": "high_window",
+}
+WINDOW_TEXT = {"high_24h": "in the last 24 hours", "high_since": f"since {TRACKING_START:%d %b}"}
 
-def ranking_table(summary):
-    """Games ranked by players now. A game with no count is not ranked and not shown as 0.
 
-    A real 0 is ranked (last). The numbers stay numbers, so a click on a header sorts them.
+def ranking_table(summary, rank_by="players_now"):
+    """Games ranked by the column `rank_by`, the highest first.
+
+    A game with no count in that column is not ranked and not shown as 0. A real 0 is
+    ranked (last). The numbers stay numbers, so a click on a header sorts them.
+    A missing number stays missing (no data).
     """
-    ranked = summary.dropna(subset=["players_now"]).sort_values(
-        ["players_now", "name"], ascending=[False, True]
+    ranked = summary.dropna(subset=[rank_by]).sort_values(
+        [rank_by, "name"], ascending=[False, True]
     )
-    return pd.DataFrame(
-        {
-            "Rank": range(1, len(ranked) + 1),
-            "Game": ranked["name"],
-            "Players now": ranked["players_now"].astype(int),
-            "Highest, last 24 h": ranked["high_24h"].astype(int),
-            f"Highest since {TRACKING_START:%d %b}": ranked["high_since"].astype(int),
-            "Counted at hour": ranked["now_hour"].astype(int),
-            "Genres": ranked["genres_text"].fillna(NO_DATA),
-        }
+    columns = {
+        "Rank": range(1, len(ranked) + 1),
+        "Game": ranked["name"],
+        "Players now": ranked["players_now"].astype("Int64"),
+        "Highest, last 24 h": ranked["high_24h"].astype("Int64"),
+        SINCE: ranked["high_since"].astype("Int64"),
+    }
+    if "high_window" in ranked.columns:
+        columns["Highest in window"] = ranked["high_window"].astype("Int64")
+    columns["Counted at hour"] = ranked["now_hour"].astype("Int64")
+    columns["Genres"] = ranked["genres_text"].fillna(NO_DATA)
+    return pd.DataFrame(columns)
+
+
+def genre_options(summary):
+    """Every genre once, in alphabetical order. genres_text looks like 'Simulation, Strategy'."""
+    texts = summary["genres_text"].dropna()
+    return sorted({genre.strip() for text in texts for genre in text.split(",")})
+
+
+def filter_genres(summary, chosen):
+    """Keep the games that have at least one chosen genre. Each game stays one row.
+
+    Nothing chosen keeps all games. A game with no genre only shows when nothing is chosen.
+    """
+    if not chosen:
+        return summary
+    has_one = summary["genres_text"].fillna("").map(
+        lambda text: any(genre.strip() in chosen for genre in text.split(","))
     )
+    return summary[has_one]
 
 
 def render(conn, load_id):
@@ -35,14 +68,40 @@ def render(conn, load_id):
         st.warning(f"No runs since {TRACKING_START:%Y-%m-%d}.")
         return
     summary = data.player_summary(history, load_id)
-    table = ranking_table(summary)
 
-    st.subheader(story.most_played_headline(summary))
+    choice = st.radio("Rank by", list(RANK_BY), horizontal=True)
+    rank_by = RANK_BY[choice]
+    window = WINDOW_TEXT.get(rank_by)
+    if choice == "Highest on one day":
+        days = sorted({str(day) for day in history["snapshot_date"]}, reverse=True)
+        day = st.selectbox("Day (Stockholm time)", days)
+        high = data.window_high(history, load_id, day=day)
+        summary = summary.assign(high_window=summary["steam_appid"].map(high))
+        window = f"on {day}"
+    elif choice == "Highest in chosen hours":
+        first, last = st.slider("Hours of the day (Stockholm time)", 0, 23, (18, 23))
+        high = data.window_high(history, load_id, hours=(first, last))
+        summary = summary.assign(high_window=summary["steam_appid"].map(high))
+        window = f"between hour {first} and {last}"
+
+    chosen = st.multiselect("Genre", genre_options(summary), placeholder="All genres")
+    shown = filter_genres(summary, chosen)
+    table = ranking_table(shown, rank_by)
+
+    if rank_by == "players_now":
+        st.subheader(story.most_played_headline(shown))
+    else:
+        st.subheader(story.highest_headline(shown, rank_by, window))
     st.dataframe(table, hide_index=True)
 
-    no_count = len(summary) - len(table)
+    no_count = len(shown) - len(table)
     if no_count:
-        st.caption(f"{no_count} games have no player count in the newest run and are not ranked.")
+        st.caption(f"{no_count} games have no player count for this ranking and are not ranked.")
+    if chosen:
+        st.caption(
+            f"Only games with {' or '.join(chosen)}. A game with several genres shows once, "
+            "and the genres overlap, so the share in the headline is of these games only."
+        )
     st.caption(
         "Players are counted once an hour. 'Highest' is the highest of our hourly samples, "
         "not Steam's real peak, which can fall between two runs."

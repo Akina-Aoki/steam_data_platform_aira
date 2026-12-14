@@ -30,18 +30,28 @@ def discount_text(value):
 
 
 def change_text(value, decimals=0, unit=""):
-    """The small change under a number. None (nothing shown) when it is missing."""
-    return None if pd.isna(value) else f"{float(value):+,.{decimals}f}{unit}"
+    """The small change under a number. None (nothing shown) when it is missing or zero.
+
+    A zero shows no arrow: Streamlit draws an up arrow for "+0", and that looks like growth.
+    """
+    if pd.isna(value) or round(float(value), decimals) == 0:
+        return None
+    return f"{float(value):+,.{decimals}f}{unit}"
 
 
-def change_caption(value):
+def change_caption(value, decimals=0):
     if pd.isna(value):
         return " (no change data)"
+    if round(float(value), decimals) == 0:
+        return " (no change since the previous run)"
     return " (change since the previous run)"
 
 
-def hour_text(value):
-    return "no player data" if pd.isna(value) else f"counted at hour {int(value)}"
+def hour_text(hour, players):
+    """The hour of the player count. With no player count there is no hour to show."""
+    if pd.isna(players) or pd.isna(hour):
+        return "no player data"
+    return f"counted at hour {int(hour)}"
 
 
 def review_columns(df):

@@ -41,7 +41,7 @@ def render(conn, load_id):
         delta=change_text(pct_change, 1, " points"),
         delta_color="off",
     )
-    c2.caption(f"of {count_text(game['total_reviews'])} reviews" + change_caption(pct_change))
+    c2.caption(f"of {count_text(game['total_reviews'])} reviews" + change_caption(pct_change, 1))
 
     c3.metric("Positive reviews, last 30 days", pct_text(game["pct_positive_recent"]))
     c3.caption(f"of {count_text(game['recent_total'])} reviews")
@@ -52,8 +52,11 @@ def render(conn, load_id):
         delta=change_text(players_change),
         delta_color="off",
     )
-    c4.caption(hour_text(game["collected_hour_local"]) + change_caption(players_change))
-
+    c4.caption(
+        hour_text(game["collected_hour_local"], game["player_count"])
+        + change_caption(players_change)
+    )
+    
     st.caption("A change compares with the previous run, often one hour back, so 0 is common.")
 
     st.subheader("History over all runs")

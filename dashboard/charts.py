@@ -5,7 +5,7 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 
-from theme import ACCENT, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, SAND
+from theme import ACCENT, BAD, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, GOOD
 
 
 def bar_chart(df, category, value, *, horizontal=False, tooltip=None):
@@ -49,8 +49,9 @@ def tick_step(hours):
     return 24
 
 
-# Text sizes of the chart axes: big enough to read on a dashboard.
-AXIS_FONT = 14
+# Text of the chart axes: big, bold and pink-red, so it is easy to see on a projector.
+AXIS_FONT = 18
+AXIS_TITLE_FONT = 20
 # The x axis shows the hour. The date shows only on the first label and at midnight,
 # so '13 Dec' is not repeated beside every hour.
 X_LABELS = (
@@ -99,17 +100,23 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     """
     df = df.assign(**{column: pd.to_numeric(df[column], errors="coerce")})
     df = add_segments(df.dropna(subset=[column]), by)
+    look = {
+        "labelFontSize": AXIS_FONT,
+        "labelFontWeight": "bold",
+        "labelColor": ACCENT,
+        "titleFontSize": AXIS_TITLE_FONT,
+        "titleColor": ACCENT,
+        "tickColor": ACCENT,
+        "domainColor": ACCENT,
+        "labelPadding": 8,
+    }
     x_axis = alt.Axis(
         labelExpr=X_LABELS,
-        labelFontSize=AXIS_FONT,
         values=tick_values(df),
         labelOverlap="parity",
+        **look,
     )
-    y_options = {
-        "labelExpr": Y_LABELS,
-        "labelFontSize": AXIS_FONT,
-        "titleFontSize": AXIS_FONT,
-    }
+    y_options = {"labelExpr": Y_LABELS, "titlePadding": 12, **look}
     if whole:
         y_options["tickMinStep"] = 1
     y_axis = alt.Axis(**y_options)
@@ -148,7 +155,9 @@ def number_bars(rows):
             "label:N",
             sort=order,
             title=None,
-            axis=alt.Axis(labelFontSize=16, labelLimit=340, ticks=False, domain=False),
+            axis=alt.Axis(
+                labelFontSize=18, labelColor=DARK, labelLimit=340, ticks=False, domain=False
+            ),
         )
     )
     bars = base.mark_bar(size=28).encode(
@@ -180,7 +189,9 @@ def sentiment_bar(pct_positive):
         .encode(
             x=alt.X("share:Q", stack="zero", axis=None, scale=alt.Scale(domain=[0, 100])),
             color=alt.Color(
-                "part:N", legend=None, scale=alt.Scale(domain=["Positive", "Negative"], range=[BLUE, SAND])
+                "part:N",
+                legend=None,
+                scale=alt.Scale(domain=["Positive", "Negative"], range=[GOOD, BAD]),
             ),
             order=alt.Order("order:Q"),
             tooltip=[alt.Tooltip("part:N", title=""), alt.Tooltip("share:Q", title="%", format=".1f")],

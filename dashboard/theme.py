@@ -8,6 +8,8 @@ BLUE = "#23669A"  # bars and dots
 ACCENT = "#E4396E"  # accent, the 2026-11-02 line
 SOFT = "#EC9EBA"  # fills only
 SAND = "#DBD1C8"  # panels
+GOOD = "#2A9D8F"  # positive reviews (teal)
+BAD = ACCENT  # negative reviews
 
 BAR_COLOR = BLUE
 CHART_HEIGHT = 250
@@ -15,14 +17,20 @@ NO_DATA = "no data"  # shown for a missing value, never 0
 TRACKING_START = pd.Timestamp("2026-12-13")  # Dagster runs 24/7 from this Stockholm day
 GAP_MINUTES = 90  # a line breaks where two runs are further apart than this
 PAGE_TITLE = "Paradox Performance"
-DESCRIPTION = (
-    "Which games are people actually playing right now? Which ones do players love, "
-    "and which ones are they quietly leaving? "
-    "This dashboard tracks 81 Steam games every hour: how many people are playing, "
-    "what players think of them, and what they cost. "
-    "Filter by genre or category, see how genres stack up, "
-    "or open one game and watch its story unfold."
-)
+PAGE_ID = "page-title"  # the id of the page title, the CSS makes it big
+# One sentence a bullet, in the order of the page.
+DESCRIPTION = [
+    "Which games are people actually playing right now?",
+    "Which ones do players love, and which ones are they quietly leaving?",
+    (
+        "This dashboard tracks 81 Steam games every hour: how many people are playing, "
+        "what players think of them, and what they cost."
+    ),
+    (
+        "Filter by genre or category, see how genres stack up, "
+        "or open one game and watch its story unfold."
+    ),
+]
 STORE_URL = "https://store.steampowered.com/app/"  # plus the App ID
 LAST_24H = "Last 24 hours highest"  # one name for the cards, the table and the radio buttons
 HIGHEST_ALL = "Highest all history"  # the highest hourly sample since TRACKING_START

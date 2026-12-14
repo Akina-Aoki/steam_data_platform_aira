@@ -10,9 +10,9 @@ import data
 import fmt
 import game_page
 import scroll
-import story
+import style
 import tab_games
-from theme import HIGHEST_ALL, LAST_24H
+from theme import ACCENT, BAD, DESCRIPTION, GOOD, HIGHEST_ALL, LAST_24H, PAGE_ID
 
 
 class FakeConn:
@@ -188,42 +188,6 @@ def test_line_chart_leaves_a_missing_value_out_as_a_gap_and_never_draws_a_zero()
     assert [r["segment"] for r in rows] == [0, 1, 1]
 
 
-def test_game_headline_has_players_against_the_24h_high_and_counts_next_to_percents():
-    row = {
-        "name": "Stellaris", "players_now": 7677, "high_24h": 8725,
-        "pct_positive": 85.2, "total_reviews": 140998,
-        "pct_positive_recent": 45.5, "recent_total": 1152,
-    }
-    assert story.game_headline(row) == (
-        "Stellaris has 7,677 players now, 12% below its 24 h high. "
-        "Reviews: 85.2% positive over all time (140,998 reviews), "
-        "45.5% in the last 30 days (1,152 reviews)."
-    )
-
-
-def test_game_headline_says_no_data_and_does_not_show_a_zero_for_missing_values():
-    row = {
-        "name": "Afterworld", "players_now": None, "high_24h": None,
-        "pct_positive": None, "total_reviews": None,
-        "pct_positive_recent": None, "recent_total": None,
-    }
-    assert story.game_headline(row) == (
-        "Afterworld has no player count in the newest run. No review data."
-    )
-
-
-def test_game_headline_at_the_high_and_without_recent_reviews():
-    row = {
-        "name": "A", "players_now": 50, "high_24h": 50,
-        "pct_positive": 90.0, "total_reviews": 10,
-        "pct_positive_recent": None, "recent_total": None,
-    }
-    assert story.game_headline(row) == (
-        "A has 50 players now, at its 24 h high. "
-        "Reviews: 90.0% positive over all time (10 reviews)."
-    )
-
-
 def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count():
     summary = pd.DataFrame(
         {
@@ -314,10 +278,9 @@ def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():
     assert row["name"] == "B"
     assert row["price_final"] == 15.0
     assert pd.isna(row["pct_positive_recent"])
-    assert story.game_headline(row) == (
-        "B has 20 players now, 50% below its 24 h high. "
-        "Reviews: 90.0% positive over all time (200 reviews)."
-    )
+    assert row["players_now"] == 20
+    assert row["pct_positive"] == 90.0
+    assert row["total_reviews"] == 200
 
 
 def test_plain_says_no_data_and_escapes_the_dollar_sign():
@@ -334,15 +297,36 @@ def test_game_profile_asks_with_a_bind_value():
     assert list(df.columns) == ["steam_appid", "website"]
 
 
-def test_info_lines_have_the_app_id_and_say_no_data_for_what_is_missing():
-    profile = {"categories_text": None}
-    lines = game_page.info_lines(profile, "Strategy", 281990)
-    assert lines == [
-        ("App ID", "281990"),
-        ("Genres", "Strategy"),
-        ("Categories", "no data"),
-    ]  # no "Last record update" any more
+def test_about_lists_values_as_pills_and_says_no_data_for_what_is_missing():
+    assert game_page.split_values("Single-player, Co-op") == ["Single-player", "Co-op"]
+    assert game_page.split_values(None) == []
+    assert game_page.split_values("") == []
+    lists = game_page.value_lists({"categories_text": None}, "Strategy")
+    assert lists == [("Genres", ["Strategy"]), ("Categories", [])]
+    assert game_page.fact_tiles("€49.99", 281990) == [("Price", "€49.99"), ("App ID", "281990")]
     assert game_page.store_url(281990) == "https://store.steampowered.com/app/281990"
+    assert "no data" in game_page.pills_html("Categories", [], "#000", "#fff")
+
+
+def test_html_text_is_escaped_so_a_game_name_cannot_break_the_page():
+    assert game_page.safe("<b>A & B</b> costs $5") == "&lt;b&gt;A &amp; B&lt;/b&gt; costs &#36;5"
+    pills = game_page.pills_html("Genres", ["<i>x</i>"], "#000", "#fff")
+    assert "<i>x</i>" not in pills
+    assert "&lt;i&gt;x&lt;/i&gt;" in pills
+
+
+def test_description_is_four_bullets_one_sentence_each():
+    assert len(DESCRIPTION) == 4
+    assert all(sentence.endswith((".", "?")) for sentence in DESCRIPTION)
+
+
+def test_css_colours_the_title_and_each_number_card():
+    css = style.css()
+    assert f"h1#{PAGE_ID}" in css
+    assert ACCENT in css
+    for key in game_page.CARD_KEYS:  # the container keys of the cards have a rule
+        assert f".st-key-{key}" in css
+    assert "__" not in css  # every placeholder is filled
 
 
 def test_player_cards_show_the_numbers_and_say_no_data_for_a_missing_count():
@@ -513,6 +497,9 @@ def test_sentiment_bar_splits_100_into_positive_and_negative():
     rows = next(iter(spec["datasets"].values()))
     assert [r["part"] for r in rows] == ["Positive", "Negative"]
     assert round(rows[1]["share"], 1) == 19.4
+    scale = spec["encoding"]["color"]["scale"]
+    assert scale["range"] == [GOOD, BAD]  # positive and negative have two clear colours
+    assert GOOD != BAD
 
 
 def test_line_chart_x_axis_shows_the_hour_and_the_date_only_at_midnight():
@@ -529,7 +516,8 @@ def test_line_chart_x_axis_shows_the_hour_and_the_date_only_at_midnight():
     assert "tickCount" not in axis
     assert [v["hours"] for v in axis["values"]] == [0, 6, 12, 18, 0, 6, 12, 18]
     assert "hours(datum.value) == 0" in axis["labelExpr"]
-    assert axis["labelFontSize"] >= 14
+    assert axis["labelFontSize"] >= 18  # big enough to read in a presentation
+    assert axis["labelColor"] == ACCENT
 
 
 def test_tick_values_are_whole_hours_and_a_week_has_one_label_a_day():

@@ -5,6 +5,7 @@ from datetime import timedelta
 import pandas as pd
 
 import charts
+import connection
 import data
 import fmt
 import game_page
@@ -452,3 +453,33 @@ def test_the_newest_run_is_found_when_its_id_has_seven_decimals():
     assert data.player_summary(df, load_id).loc[0, "players_now"] == 8500
     assert len(game_page.zoom_window(df, load_id, 48)) == 1
     assert len(data.window_high(df, load_id)) == 1
+
+
+class FakeRaw:
+    """Looks like the Snowflake connection: cursor().execute(...) then fetch_pandas_all()."""
+
+    def __init__(self):
+        self.calls = []
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+
+    def fetch_pandas_all(self):
+        return pd.DataFrame({"value": [self.calls[-1][1][0]]})
+
+
+def test_connection_keeps_the_query_values_in_the_cache_key():
+    """Streamlit 1.52.2 cached by the SQL text only: every game got the first game's card."""
+    raw = FakeRaw()
+    conn = connection.Connection(raw)
+    sql = "select ? as value  -- test of the cache key"
+    first = conn.query(sql, params=[1])
+    second = conn.query(sql, params=[2])
+    again = conn.query(sql, params=[1])
+    assert list(first["value"]) == [1]
+    assert list(second["value"]) == [2]  # not the first result again
+    assert list(again["value"]) == [1]
+    assert len(raw.calls) == 2  # the same sql and values are asked once

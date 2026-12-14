@@ -12,19 +12,17 @@ SAND = "#DBD1C8"  # panels
 BAR_COLOR = BLUE
 CHART_HEIGHT = 250
 NO_DATA = "no data"  # shown for a missing value, never 0
-JUMP = pd.Timestamp("2026-11-02")  # review totals start to count all languages
 TRACKING_START = pd.Timestamp("2026-12-13")  # Dagster runs 24/7 from this Stockholm day
 GAP_MINUTES = 90  # a line breaks where two runs are further apart than this
-PAGE_TITLE = "Paradox games on Steam"
+PAGE_TITLE = "Paradox Performance"
+DESCRIPTION = (
+    "Which games are people actually playing right now? Which ones do players love, "
+    "and which ones are they quietly leaving? "
+    "This dashboard tracks 81 Steam games every hour: how many people are playing, "
+    "what players think of them, and what they cost. "
+    "Filter by genre or category, see how genres stack up, "
+    "or open one game and watch its story unfold."
+)
 STORE_URL = "https://store.steampowered.com/app/"  # plus the App ID
-
-# (group_type in mart_portfolio_overview, title, note under the chart)
-SPLITS = [
-    ("release_year", "Release year",
-     "Many years hold only 2 or 3 games, so a percent per year is noisy."),
-    ("price_level", "Price level",
-     "Regular price in euros, so a sale does not move a game to another band."),
-    ("free_or_paid", "Free or paid", "Paid includes the games with no price."),
-    ("status", "Released or coming soon", None),
-    ("has_discount", "Discount", "No data means a free game or a game with no price."),
-]
+LAST_24H = "Last 24 hours highest"  # one name for the cards, the table and the radio buttons
+HIGHEST_ALL = "Highest all history"  # the highest hourly sample since TRACKING_START

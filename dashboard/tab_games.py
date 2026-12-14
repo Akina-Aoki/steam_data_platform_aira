@@ -126,7 +126,7 @@ def render(conn, load_id):
     names = dict(zip(summary["steam_appid"].astype(int), summary["name"]))
     by_name = sorted(names, key=names.get)
     picked = event.selection.rows
-    if picked:
+    if picked and picked[0] < len(table):
         appid = int(shown.loc[table.index[picked[0]], "steam_appid"])
     else:
         top = int(shown.loc[table.index[0], "steam_appid"]) if len(table) else by_name[0]

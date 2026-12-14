@@ -1,4 +1,4 @@
-"""One sentence per tab, worked out from the data. Nothing is typed by hand.
+"""The sentence above one game, worked out from the data. Nothing is typed by hand.
 
 A missing value never becomes a 0 in a sentence. A percent always has its count next to it.
 """
@@ -6,33 +6,6 @@ A missing value never becomes a 0 in a sentence. A percent always has its count 
 import pandas as pd
 
 from fmt import count_text, pct_text
-
-
-def most_played_headline(summary):
-    """The sentence above the ranking. `summary` comes from data.player_summary()."""
-    counted = summary.dropna(subset=["players_now"])
-    if counted.empty:
-        return "No game has a player count in the newest run."
-    total = counted["players_now"].sum()
-    if total == 0:
-        return f"No one is playing now: all {len(counted)} games with a count show 0 players."
-    top = counted.loc[counted["players_now"].idxmax()]
-    share = 100 * top["players_now"] / total
-    return (
-        f"{top['name']} has the most players now: {count_text(top['players_now'])}, "
-        f"{share:.0f}% of the {count_text(total)} players in the {len(counted)} games "
-        "with a count."
-    )
-
-
-def highest_headline(summary, column, window):
-    """The sentence when the ranking is by a window, not by now. `window` is in plain
-    words, for example 'on 2026-12-13' or 'between hour 18 and 23'."""
-    counted = summary.dropna(subset=[column])
-    if counted.empty:
-        return f"No game has a player count {window}."
-    top = counted.loc[counted[column].idxmax()]
-    return f"{top['name']} had the highest count {window}: {count_text(top[column])} players."
 
 
 def game_headline(row):

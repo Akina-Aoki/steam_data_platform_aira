@@ -1,12 +1,21 @@
-"""The game page under the ranking (ticket B4). One game at a time."""
+"""The game section under the ranking (tickets B4 and B8). One game at a time."""
 
 import pandas as pd
 import streamlit as st
 
 import data
 from charts import line_chart
-from fmt import count_text, hour_text, plain
-from theme import STORE_URL, TRACKING_START
+from fmt import (
+    change_caption,
+    change_text,
+    count_text,
+    discount_text,
+    hour_text,
+    pct_text,
+    plain,
+    price_text,
+)
+from theme import HIGHEST_ALL, STORE_URL, TRACKING_START
 
 
 def store_url(appid):
@@ -47,9 +56,9 @@ def player_cards(row):
         ),
         ("Highest, last 24 h", count_text(row["high_24h"]), "highest of our hourly samples"),
         (
-            f"Highest since {TRACKING_START:%d %b}",
+            HIGHEST_ALL,
             count_text(row["high_since"]),
-            "not Steam's all-time peak",
+            f"since {TRACKING_START:%d %b}, not Steam's all-time peak",
         ),
     ]
 
@@ -59,6 +68,47 @@ def render_players(row):
     for column, (label, value, caption) in zip(st.columns(3), player_cards(row)):
         column.metric(label, value)
         column.caption(caption)
+
+
+def review_cards(row):
+    """Label, value, change under the value (or None) and caption of the three review cards.
+
+    A missing value is 'no data', never 0. A percent always has its review count next to it.
+    """
+    pct_change = row["pct_positive_change"]
+    return [
+        (
+            "Price now",
+            price_text(row["price_final"], row["is_free"]),
+            None,
+            (
+                f"Regular price {price_text(row['price_initial'], row['is_free'])}, "
+                f"discount {discount_text(row['discount_percent'])}"
+            ),
+        ),
+        (
+            "Positive reviews, all time",
+            pct_text(row["pct_positive"]),
+            change_text(pct_change, 1, " points"),
+            f"of {count_text(row['total_reviews'])} reviews" + change_caption(pct_change, 1),
+        ),
+        (
+            "Positive reviews, last 30 days",
+            pct_text(row["pct_positive_recent"]),
+            None,
+            f"of {count_text(row['recent_total'])} reviews",
+        ),
+    ]
+
+
+def render_reviews(row):
+    """The price and review cards, right under the info card."""
+    if bool(row["coming_soon"]):
+        st.caption("Not released yet.")
+    for column, (label, value, change, caption) in zip(st.columns(3), review_cards(row)):
+        column.metric(label, value, delta=change, delta_color="off")
+        column.caption(caption)
+    st.caption("A change compares with the previous run, often one hour back, so 0 is common.")
 
 
 ZOOM = {"48 h": 48, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
@@ -74,10 +124,13 @@ def zoom_window(df, load_id, hours):
     return df[keep]
 
 
-def render_chart(history, appid, load_id):
-    """The players of one game over time, with zoom buttons like SteamDB's."""
+def render_chart(history, appid, load_id, key):
+    """The players of one game over time, with zoom buttons like SteamDB's.
+
+    `key` is needed because the page has two of these charts (the total and one game).
+    """
     mine = history[history["steam_appid"] == appid]
-    choice = st.radio("Zoom", list(ZOOM), horizontal=True)
+    choice = st.radio("Zoom", list(ZOOM), horizontal=True, key=key)
     window = zoom_window(mine, load_id, ZOOM[choice])
     if window["player_count"].notna().any():
         st.altair_chart(line_chart(data.add_run_time(window), "player_count", "Players"))

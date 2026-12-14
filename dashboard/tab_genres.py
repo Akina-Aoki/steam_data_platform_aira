@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 import data
+import header
 from charts import bar_chart
 from fmt import avg_text, review_columns
 
@@ -23,6 +24,8 @@ def genre_table(part):
 
 
 def render(conn, load_id):
+    st.title("Genres")
+    header.freshness(load_id)
     table = data.genres(conn, load_id)
     if table.empty:
         st.warning("No genre rows in the newest run.")

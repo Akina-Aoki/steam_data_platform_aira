@@ -12,10 +12,6 @@ import pandas as pd
 MARTS = "STEAM_DB.MARTS"  # fixed table names. Values always go in as bind parameters.
 TTL = 300  # seconds. After 5 minutes a new run shows up without a restart.
 
-# group_value is text, so the order is set here and not by the database.
-PRICE_ORDER = ["Under 10", "10 to 19.99", "20 to 39.99", "40 and above", "Free", "No price"]
-YEAR_LAST = ["Coming soon", "To be announced"]
-
 
 def _query(conn, sql, params=None):
     """Run a query (cached for TTL seconds) and make the column names lower case."""
@@ -37,21 +33,6 @@ def latest_run(conn):
         limit 1
     """
     return _query(conn, sql)
-
-
-def portfolio(conn, load_id):
-    """All groups of one run from mart_portfolio_overview, in display order."""
-    sql = f"""
-        select load_id, snapshot_date, snapshot_hour_local, group_type, group_value,
-               game_count, total_positive, total_negative, total_reviews,
-               pct_positive, counts_all_languages, recent_positive, recent_negative,
-               recent_total, pct_positive_recent, players_total,
-               games_with_player_data, games_with_price, avg_price_final,
-               games_with_discount
-        from {MARTS}.MART_PORTFOLIO_OVERVIEW
-        where load_id = ?
-    """
-    return sort_portfolio(_query(conn, sql, [load_id]))
 
 
 def genres(conn, load_id):
@@ -85,20 +66,6 @@ def games(conn, load_id):
     return _query(conn, sql, [load_id])
 
 
-def game_history(conn, steam_appid):
-    """All runs of one game, oldest first. Never add these rows up."""
-    sql = f"""
-        select load_id, snapshot_date, snapshot_hour_local, price_final,
-               discount_percent, total_reviews, pct_positive, recent_total,
-               pct_positive_recent, counts_all_languages, player_count,
-               collected_hour_local, pct_positive_change, player_count_change
-        from {MARTS}.MART_GAME_DETAIL
-        where steam_appid = ?
-        order by try_to_double(load_id)
-    """
-    return _query(conn, sql, [int(steam_appid)])
-
-
 def player_history(conn, since, load_id):
     """Player counts of all games, every run from the day `since` (a Timestamp) up to `load_id`.
 
@@ -127,28 +94,18 @@ def game_profile(conn, steam_appid):
     return _query(conn, sql, [int(steam_appid)])
 
 
-def sort_portfolio(df):
-    """Price bands in the fixed order. Years as numbers, text years last."""
-    if df.empty:
-        return df
+def game_categories(conn):
+    """The categories of every game (one row per game) from mart_game_profile.
 
-    def rank(row):
-        value = row["group_value"]
-        if row["group_type"] == "price_level":
-            return PRICE_ORDER.index(value) if value in PRICE_ORDER else len(PRICE_ORDER)
-        if row["group_type"] == "release_year":
-            if value in YEAR_LAST:
-                return 10_000 + YEAR_LAST.index(value)
-            try:
-                return int(value)
-            except ValueError:
-                return 9_999
-        return 0
-
-    out = df.copy()
-    out["_rank"] = out.apply(rank, axis=1)
-    out = out.sort_values(["group_type", "_rank", "group_value"])
-    return out.drop(columns="_rank").reset_index(drop=True)
+    Used by the category filter. categories_text looks like 'Single-player, Co-op',
+    and it is NULL for a game with no category. No values go into this SQL, so it has no `?`.
+    """
+    sql = f"""
+        select steam_appid, categories_text
+        from {MARTS}.MART_GAME_PROFILE
+        order by steam_appid
+    """
+    return _query(conn, sql)
 
 
 def run_started(load_id):
@@ -210,21 +167,48 @@ def player_summary(df, load_id):
     return out.reset_index()
 
 
-def window_high(df, load_id, day=None, hours=None):
-    """The highest player count per game inside a window. df comes from player_history().
+def window_high(df, load_id, hours):
+    """The highest player count per game among the counts taken in the hours (first, last).
 
-    day: the Stockholm day of the run, as text like "2026-12-13".
-    hours: (first, last), both included: the Stockholm hour in which the count was taken.
-    Runs newer than load_id are left out. A game with no count in the window is missing
-    from the result, or NaN: that is no data, never 0.
+    df comes from player_history(). Both hours are included: it is the Stockholm hour in
+    which the count was taken. Runs newer than load_id are left out. A game with no count
+    in the window is missing from the result, or NaN: that is no data, never 0.
     """
+    first, last = hours
     work = df[run_seconds(df["load_id"]) <= now_seconds(load_id)]
-    if day is not None:
-        work = work[work["snapshot_date"].astype(str) == str(day)]
-    if hours is not None:
-        first, last = hours
-        work = work[work["collected_hour_local"].between(first, last)]
+    work = work[work["collected_hour_local"].between(first, last)]
     return work.groupby("steam_appid")["player_count"].max().rename("high_window")
+
+
+def with_categories(summary, categories):
+    """Add categories_text to the player summary. A game with no row keeps no data (NaN)."""
+    cats = categories[["steam_appid", "categories_text"]].astype({"steam_appid": int})
+    return summary.astype({"steam_appid": int}).merge(cats, on="steam_appid", how="left")
+
+
+def total_history(history, appids):
+    """Total players per run for the games in `appids`, as one pseudo game "All games".
+
+    The total is made inside one run (the sum of that run), never across runs. A game with
+    no count adds nothing, and a run where no game has a count is NaN: a gap, never 0.
+    The columns are those of player_history(), so player_summary() and the chart of one
+    game work on it too. games_counted is the number of games with a count in the run.
+    """
+    work = history[history["steam_appid"].isin(appids)]
+    work = work.assign(player_count=pd.to_numeric(work["player_count"], errors="coerce"))
+    by_run = work.groupby("load_id", sort=False)
+    out = pd.DataFrame(
+        {
+            "player_count": by_run["player_count"].sum(min_count=1),
+            "games_counted": by_run["player_count"].count(),
+            "collected_hour_local": by_run["collected_hour_local"].min(),
+        }
+    ).reset_index()
+    out["steam_appid"] = 0
+    out["name"] = "All games"
+    out["genres_text"] = None
+    return out
+
 
 STALE_HOURS = 2  # the page warns when the newest run is older than this
 

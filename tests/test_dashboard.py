@@ -293,7 +293,7 @@ def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count()
     table = tab_games.ranking_table(summary)
     assert list(table["Game"]) == ["A", "B", "D"]  # C has no count and is not ranked
     assert list(table["Rank"]) == [1, 2, 3]
-    assert list(table["Players now"]) == [300, 10, 0]  # a real 0 is ranked, last
+    assert list(table["Players now"]) == ["300", "10", "0"]  # a real 0 is ranked, last
     assert table.loc[table["Game"] == "A", "Genres"].iloc[0] == "no data"
 
 
@@ -360,8 +360,8 @@ def test_ranking_table_can_rank_by_a_window_and_keeps_missing_numbers_missing():
     )
     table = tab_games.ranking_table(summary, "high_window")
     assert list(table["Game"]) == ["B", "A"]  # C has no count in the window
-    assert list(table["Highest in window"]) == [400, 100]
-    assert pd.isna(table.loc[table["Game"] == "B", "Players now"].iloc[0])  # no data, not 0
+    assert list(table["Highest in window"]) == ["400", "100"]
+    assert table.loc[table["Game"] == "B", "Players now"].iloc[0] == "no data"  # not 0
 
 
 def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():

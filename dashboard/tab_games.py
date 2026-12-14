@@ -6,6 +6,7 @@ import streamlit as st
 import data
 import game_page
 import story
+from fmt import count_text
 from theme import NO_DATA, TRACKING_START
 
 # What the table can be ranked by: the label on the button and the column behind it.
@@ -24,22 +25,26 @@ def ranking_table(summary, rank_by="players_now"):
     """Games ranked by the column `rank_by`, the highest first.
 
     A game with no count in that column is not ranked and not shown as 0. A real 0 is
-    ranked (last). The numbers stay numbers, so a click on a header sorts them.
-    A missing number stays missing (no data).
+    ranked (last). The numbers are shown as text, so a missing number says `no data`
+    (a number column would show None). The order is set here, not by a click on a header.
     """
     ranked = summary.dropna(subset=[rank_by]).sort_values(
         [rank_by, "name"], ascending=[False, True]
     )
+
+    def text(column):
+        return ranked[column].map(count_text)
+
     columns = {
         "Rank": range(1, len(ranked) + 1),
         "Game": ranked["name"],
-        "Players now": ranked["players_now"].astype("Int64"),
-        "Highest, last 24 h": ranked["high_24h"].astype("Int64"),
-        SINCE: ranked["high_since"].astype("Int64"),
+        "Players now": text("players_now"),
+        "Highest, last 24 h": text("high_24h"),
+        SINCE: text("high_since"),
     }
     if "high_window" in ranked.columns:
-        columns["Highest in window"] = ranked["high_window"].astype("Int64")
-    columns["Counted at hour"] = ranked["now_hour"].astype("Int64")
+        columns["Highest in window"] = text("high_window")
+    columns["Counted at hour"] = text("now_hour")
     columns["Genres"] = ranked["genres_text"].fillna(NO_DATA)
     return pd.DataFrame(columns)
 

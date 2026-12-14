@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 import data
+import game_page
 import story
 from theme import NO_DATA, TRACKING_START
 
@@ -62,8 +63,16 @@ def filter_genres(summary, chosen):
     return summary[has_one]
 
 
+def game_row(summary, games, appid):
+    """One game: the player numbers from `summary` and the review numbers of the newest run."""
+    mine = summary[summary["steam_appid"] == appid].iloc[0]
+    detail = games[games["steam_appid"] == appid].iloc[0]
+    reviews = ["pct_positive", "total_reviews", "pct_positive_recent", "recent_total"]
+    return pd.concat([mine, detail[reviews]])
+
+
 def render(conn, load_id):
-    history = data.player_history(conn, TRACKING_START)
+    history = data.player_history(conn, TRACKING_START, load_id)
     if history.empty:
         st.warning(f"No runs since {TRACKING_START:%Y-%m-%d}.")
         return
@@ -92,7 +101,9 @@ def render(conn, load_id):
         st.subheader(story.most_played_headline(shown))
     else:
         st.subheader(story.highest_headline(shown, rank_by, window))
-    st.dataframe(table, hide_index=True)
+    event = st.dataframe(
+        table, hide_index=True, on_select="rerun", selection_mode="single-row", key="ranking"
+    )
 
     no_count = len(shown) - len(table)
     if no_count:
@@ -110,3 +121,29 @@ def render(conn, load_id):
         f"Based on {history['load_id'].nunique()} runs since {TRACKING_START:%Y-%m-%d}. "
         "Before that the runs were too far apart."
     )
+
+    # The game page starts here. A click on a row wins, otherwise the search box is used.
+    names = dict(zip(summary["steam_appid"].astype(int), summary["name"]))
+    by_name = sorted(names, key=names.get)
+    picked = event.selection.rows
+    if picked:
+        appid = int(shown.loc[table.index[picked[0]], "steam_appid"])
+    else:
+        top = int(shown.loc[table.index[0], "steam_appid"]) if len(table) else by_name[0]
+        appid = st.selectbox(
+            "Open a game (or click a row in the table)",
+            by_name,
+            index=by_name.index(top),
+            format_func=names.get,
+        )
+    st.divider()
+    row = game_row(summary, data.games(conn, load_id), appid)
+    st.subheader(story.game_headline(row))
+
+    profile = data.game_profile(conn, appid)
+    game_page.render_info(
+        profile.iloc[0] if not profile.empty else None, row["genres_text"], appid, load_id
+    )
+
+    game_page.render_players(row)
+    game_page.render_chart(history, appid, load_id)

@@ -74,3 +74,11 @@ def age_text(age):
     if hours:
         return f"{hours} h {mins} min"
     return f"{mins} min"
+
+
+def plain(value):
+    """Text from the data for the page. A missing value is 'no data'.
+
+    A dollar sign is escaped, because Streamlit would read $...$ as a formula.
+    """
+    return NO_DATA if pd.isna(value) else str(value).replace("$", "\\$")

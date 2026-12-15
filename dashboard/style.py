@@ -143,9 +143,17 @@ h1#__PAGE_ID__::after { content: "\2588"; margin-left: 0.5rem; font-size: 0.7em;
     border-radius: 14px; padding: 0.8rem 1.4rem; max-width: 62rem; }
 .st-key-description li { font-size: 1.2rem; line-height: 1.6; margin-bottom: 0.2rem; }
 
-/* ---- Arcade windows: the game box ---- */
-.st-key-game_box { border: 3px solid __DARK__; border-radius: 22px; padding: 1.6rem 2rem;
-    box-shadow: 8px 8px 0 __ACCENT__; background: white; }
+/* ---- Arcade windows: the game box and the boxes of the Genres page ---- */
+.st-key-game_box, [class*="st-key-genre_box_"] { border: 3px solid __DARK__; border-radius: 22px;
+    padding: 1.6rem 2rem; box-shadow: 8px 8px 0 __ACCENT__; background: white; }
+[class*="st-key-genre_box_"] { margin-bottom: 2.2rem; }
+/* The "what this means" line under a chart: the message of the box, so it is big and bold */
+[class*="st-key-genre_line_"] p { font-size: 1.4rem; line-height: 1.5; font-weight: 600;
+    color: __DARK__; }
+/* The small print under a chart: big and dark enough to read from a distance */
+[class*="st-key-genre_box_"] [data-testid="stCaptionContainer"],
+[class*="st-key-genre_box_"] [data-testid="stCaptionContainer"] p { font-size: 1.15rem;
+    line-height: 1.5; color: __DARK__; opacity: 1; }
 
 /* ---- The number cards of the total: a score board tile each ---- */
 [class*="st-key-kpi_"] { border-radius: 16px; padding: 1rem 1.4rem; color: white;
@@ -164,10 +172,12 @@ __CARD_COLORS__
 .pill:hover { transform: translateY(-3px) rotate(-2deg); }
 /* The Zoom buttons under the charts */
 [class*="st-key-zoom_"] label p { font-size: 1.15rem; font-weight: 600; }
-/* "Rank by": bigger choices */
-.st-key-rank_by label p { font-size: 1.3rem; font-weight: 600; }
-[class*="st-key-zoom_"] label, .st-key-rank_by label { transition: transform 0.1s; }
-[class*="st-key-zoom_"] label:hover, .st-key-rank_by label:hover { transform: translateY(-2px); }
+/* "Rank by" and "Sort by": bigger choices */
+.st-key-rank_by label p, .st-key-genre_sort label p { font-size: 1.3rem; font-weight: 600; }
+[class*="st-key-zoom_"] label, .st-key-rank_by label, .st-key-genre_sort label {
+    transition: transform 0.1s; }
+[class*="st-key-zoom_"] label:hover, .st-key-rank_by label:hover,
+.st-key-genre_sort label:hover { transform: translateY(-2px); }
 
 /* The description of the game: big enough for a presentation */
 .st-key-about_text p { font-size: 1.4rem; line-height: 1.6; }

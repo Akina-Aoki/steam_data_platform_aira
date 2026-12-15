@@ -5,23 +5,7 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 
-from theme import ACCENT, BAD, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, GOOD
-
-
-def bar_chart(df, category, value, *, horizontal=False, tooltip=None):
-    """Bars in the order of the rows. The order is set here, not by the chart."""
-    order = list(df[category])
-    if horizontal:
-        x = alt.X(f"{value}:Q", title="Games")
-        y = alt.Y(f"{category}:N", sort=order, title=None)
-    else:
-        x = alt.X(f"{category}:N", sort=order, title=None)
-        y = alt.Y(f"{value}:Q", title="Games")
-    return (
-        alt.Chart(df)
-        .mark_bar(color=BAR_COLOR)
-        .encode(x=x, y=y, tooltip=tooltip or [category, value])
-    )
+from theme import ACCENT, BAD, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, GOOD, SOFT
 
 
 def add_segments(df, by=None, gap_minutes=GAP_MINUTES):
@@ -170,6 +154,58 @@ def number_bars(rows):
     )
     text = base.mark_text(align="left", dx=8, fontSize=18, fontWeight="bold", color=DARK).encode(
         x="value:Q", text="text:N"
+    )
+    return (bars + text).properties(height=48 * len(order))
+
+
+def game_count_bars(rows):
+    """Bars of games per genre. The games that are not out yet are a lighter part at the end.
+
+    rows: a list of (label, released, coming_soon, size, text). `size` is 'few' for a small
+    genre, which is drawn lighter, and 'normal' for the others. The text is written at the end
+    of the bar. The top row is drawn first. Axes carry no numbers: the text has them.
+    """
+    df = pd.DataFrame(rows, columns=["label", "released", "coming_soon", "size", "text"])
+    df["total"] = df["released"] + df["coming_soon"]
+    order = list(df["label"])
+    top = max(float(df["total"].max()), 1.0)
+    y = alt.Y(
+        "label:N",
+        sort=order,
+        title=None,
+        axis=alt.Axis(labelFontSize=18, labelColor=DARK, labelLimit=340, ticks=False, domain=False),
+    )
+    parts = df.melt(
+        id_vars=["label", "size"],
+        value_vars=["released", "coming_soon"],
+        var_name="part",
+        value_name="games",
+    )
+    parts["stack"] = parts["part"].map({"released": 0, "coming_soon": 1})
+    parts["part"] = parts["part"].map({"released": "Released", "coming_soon": "Coming soon"})
+    bars = (
+        alt.Chart(parts)
+        .mark_bar(size=28)
+        .encode(
+            y=y,
+            x=alt.X(
+                "games:Q", stack="zero", title=None, axis=None, scale=alt.Scale(domain=[0, top * 1.5])
+            ),
+            color=alt.Color(
+                "part:N",
+                legend=None,
+                scale=alt.Scale(domain=["Released", "Coming soon"], range=[BLUE, SOFT]),
+            ),
+            opacity=alt.Opacity(
+                "size:N", legend=None, scale=alt.Scale(domain=["normal", "few"], range=[1, 0.4])
+            ),
+            order=alt.Order("stack:Q", sort="ascending"),
+        )
+    )
+    text = (
+        alt.Chart(df)
+        .mark_text(align="left", dx=8, fontSize=18, fontWeight="bold", color=DARK)
+        .encode(y=y, x="total:Q", text="text:N")
     )
     return (bars + text).properties(height=48 * len(order))
 

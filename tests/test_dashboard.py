@@ -12,7 +12,8 @@ import game_page
 import scroll
 import style
 import tab_games
-from theme import ACCENT, BAD, DESCRIPTION, GOOD, HIGHEST_ALL, LAST_24H, PAGE_ID
+import tab_genres
+from theme import ACCENT, BAD, BLUE, DESCRIPTION, GOOD, HIGHEST_ALL, LAST_24H, PAGE_ID, SOFT
 
 
 class FakeConn:
@@ -531,6 +532,123 @@ def test_number_bars_has_one_bar_and_one_number_per_row_in_the_given_order():
     rows = next(iter(spec["datasets"].values()))
     assert [r["text"] for r in rows] == ["10", "no data"]
     assert spec["layer"][0]["encoding"]["y"]["sort"] == ["A", "B"]
+
+
+def test_game_count_bars_stack_released_and_coming_soon_and_draw_few_games_lighter():
+    rows = [
+        ("Strategy", 63.0, 2.0, "normal", "65 games (2 coming soon)"),
+        ("Racing", 1.0, 0.0, "few", "1 game · few games"),
+    ]
+    spec = charts.game_count_bars(rows).to_dict()
+    bars, text = spec["layer"]
+    assert bars["encoding"]["y"]["sort"] == ["Strategy", "Racing"]
+    assert bars["encoding"]["x"].get("axis") is None  # no axis, so no tick every 2 games
+    assert bars["encoding"]["opacity"]["scale"]["domain"] == ["normal", "few"]
+    assert bars["encoding"]["color"]["scale"]["range"] == [BLUE, SOFT]
+    datasets = list(spec["datasets"].values())
+    parts = next(d for d in datasets if "part" in d[0])
+    assert len(parts) == 4  # two parts for each genre
+    assert next(d for d in datasets if "text" in d[0])[1]["text"] == "1 game · few games"
+    assert text["encoding"]["text"]["field"] == "text"
+
+
+def test_games_text_says_one_game_and_keeps_a_real_zero():
+    assert fmt.games_text(1) == "1 game"
+    assert fmt.games_text(65) == "65 games"
+    assert fmt.games_text(0) == "0 games"
+    assert fmt.games_text(None) == "no data"
+
+
+def genres_frame():
+    """Four genres: a big one, a medium one with the best %, a small one with 100%, no data."""
+    return pd.DataFrame(
+        {
+            "genre": ["Strategy", "RPG", "Casual", "Racing"],
+            "game_count": [65, 25, 3, 1],
+            "coming_soon_games": [2, 0, 0, 0],
+            "pct_positive": [86.3, 90.0, 100.0, None],
+            "players_total": [68341, 12811, 2771, 0],
+        }
+    )
+
+
+def test_size_rows_split_coming_soon_and_mark_few_games():
+    rows = tab_genres.size_rows(genres_frame())
+    assert rows[0] == ("Strategy", 63.0, 2.0, "normal", "65 games (2 coming soon)")
+    assert rows[1] == ("RPG", 25.0, 0.0, "normal", "25 games")
+    assert rows[2] == ("Casual", 3.0, 0.0, "few", "3 games · few games")
+    assert rows[3] == ("Racing", 1.0, 0.0, "few", "1 game · few games")  # a game, not a total
+
+
+def test_sort_genres_puts_small_genres_last_whatever_the_sort():
+    part = genres_frame()
+    assert list(tab_genres.sort_genres(part, "Games")["genre"]) == [
+        "Strategy", "RPG", "Casual", "Racing",
+    ]
+    # RPG has the best % among the big genres. Casual has 100% but is small, so it stays last.
+    by_pct = tab_genres.sort_genres(part, "% positive")
+    assert list(by_pct["genre"]) == ["RPG", "Strategy", "Casual", "Racing"]
+    # A real 0 is sorted as 0, and a missing value comes last of its group.
+    by_players = tab_genres.sort_genres(part, "Players now")
+    assert list(by_players["genre"]) == ["Strategy", "RPG", "Casual", "Racing"]
+
+
+def test_sort_genres_sorts_a_missing_value_last_inside_its_group_and_ties_by_name():
+    part = pd.DataFrame(
+        {
+            "genre": ["B", "A", "C"],
+            "game_count": [10, 10, 10],
+            "pct_positive": [None, 80.0, 80.0],
+            "players_total": [1, 1, 1],
+        }
+    )
+    by_pct = tab_genres.sort_genres(part, "% positive")
+    assert list(by_pct["genre"]) == ["A", "C", "B"]  # tie by name, the missing value last
+
+
+def test_size_line_names_only_big_genres_and_counts_the_small_ones():
+    line = fmt.size_line(genres_frame(), 4)
+    assert line == "Strategy has 65 games, the most of any genre. 2 of the 4 genres have fewer than 4 games."
+    assert "Casual" not in line and "Racing" not in line
+    # One small genre: "has", not "have". A tie at the top names both big genres.
+    tied = pd.DataFrame({"genre": ["A", "B", "C"], "game_count": [9, 9, 1]})
+    assert fmt.size_line(tied, 4) == (
+        "A, B have 9 games each, the most of any genre. 1 of the 3 genres has fewer than 4 games."
+    )
+    # Every genre is small: nothing is named.
+    assert fmt.size_line(pd.DataFrame({"genre": ["A"], "game_count": [2]}), 4) == (
+        "1 of the 1 genres has fewer than 4 games."
+    )
+
+
+def test_genre_table_says_no_data_for_a_missing_value_and_keeps_a_real_zero():
+    part = pd.DataFrame(
+        {
+            "genre": ["Racing", "Massively Multiplayer"],
+            "game_count": [2, 1],
+            "coming_soon_games": [0, 0],
+            "total_reviews": [100, 0],
+            "pct_positive": [80.0, None],
+            "recent_total": [10, 0],
+            "pct_positive_recent": [70.0, None],
+            "games_with_player_data": [2, 0],
+            "avg_player_count": [0.0, None],
+        }
+    )
+    table = tab_genres.genre_table(part)
+    assert list(table["Genre"]) == ["Racing", "Massively Multiplayer"]
+    assert list(table["Average players"]) == ["0", "no data"]  # a real 0, then no data
+    assert list(table["% positive"]) == ["80.0%", "no data"]
+    assert list(table["Reviews"]) == ["100", "0"]
+
+
+def test_the_genre_boxes_have_the_arcade_frame_in_the_css():
+    css = style.css()
+    assert "st-key-genre_box_" in css
+    assert 'st-key-genre_box_"] [data-testid="stCaptionContainer"]' in css  # the bigger caption
+    assert 'st-key-genre_line_"] p' in css  # the "what this means" line
+    assert ".st-key-genre_sort label p" in css  # the "Sort by" choices
+    assert "__DARK__" not in css  # every colour word was filled in
 
 
 def test_review_rows_keep_the_count_next_to_the_percent_and_a_missing_percent_stays_missing():

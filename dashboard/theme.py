@@ -31,6 +31,9 @@ DESCRIPTION = [
         "or open one game and watch its story unfold."
     ),
 ]
-STORE_URL = "https://store.steampowered.com/app/"  # plus the App ID
+# A genre with fewer games than this is "small" (my decision 2026-12-15, file 30 G5): drawn
+# lighter with a "few games" mark and never named in a sentence. 6 of the 12 genres are small.
+SMALL_GENRE_GAMES = 4
+STORE_URL ="https://store.steampowered.com/app/"  # plus the App ID
 LAST_24H = "Last 24 hours highest"  # one name for the cards, the table and the radio buttons
 HIGHEST_ALL = "Highest all history"  # the highest hourly sample since TRACKING_START

@@ -147,13 +147,8 @@ h1#__PAGE_ID__::after { content: "\2588"; margin-left: 0.5rem; font-size: 0.7em;
 .st-key-game_box, [class*="st-key-genre_box_"] { border: 3px solid __DARK__; border-radius: 22px;
     padding: 1.6rem 2rem; box-shadow: 8px 8px 0 __ACCENT__; background: white; }
 [class*="st-key-genre_box_"] { margin-bottom: 2.2rem; }
-/* The "what this means" line under a chart: the message of the box, so it is big and bold */
-[class*="st-key-genre_line_"] p { font-size: 1.4rem; line-height: 1.5; font-weight: 600;
-    color: __DARK__; }
-/* The small print under a chart: big and dark enough to read from a distance */
-[class*="st-key-genre_box_"] [data-testid="stCaptionContainer"],
-[class*="st-key-genre_box_"] [data-testid="stCaptionContainer"] p { font-size: 1.15rem;
-    line-height: 1.5; color: __DARK__; opacity: 1; }
+/* The "Good to know" lines at the bottom of the Genres page */
+.st-key-genre_notes li { font-size: 1.15rem; line-height: 1.6; color: __DARK__; }
 
 /* ---- The number cards of the total: a score board tile each ---- */
 [class*="st-key-kpi_"] { border-radius: 16px; padding: 1rem 1.4rem; color: white;
@@ -178,6 +173,40 @@ __CARD_COLORS__
     transition: transform 0.1s; }
 [class*="st-key-zoom_"] label:hover, .st-key-rank_by label:hover,
 .st-key-genre_sort label:hover { transform: translateY(-2px); }
+
+/* ---- The genre roster (a character select) and the stat sheet of the picked genre ---- */
+[class*="st-key-genre_tile_"] button { width: 100%; min-height: 4.4rem; background: white;
+    border: 3px solid __DARK__; border-bottom-width: 7px; border-radius: 14px;
+    transition: transform 0.1s; }
+[class*="st-key-genre_tile_"] button p { font-size: 1.15rem; font-weight: 700; line-height: 1.25;
+    color: __DARK__; }
+[class*="st-key-genre_tile_"] button:hover { transform: translateY(-3px); border-color: __DARK__; }
+/* The picked genre is the primary button: filled, with the hard pink shadow */
+[class*="st-key-genre_tile_"] button[kind="primary"],
+[class*="st-key-genre_tile_"] [data-testid="stBaseButton-primary"] { background: __DARK__;
+    box-shadow: 4px 4px 0 __ACCENT__; }
+[class*="st-key-genre_tile_"] button[kind="primary"] p,
+[class*="st-key-genre_tile_"] [data-testid="stBaseButton-primary"] p { color: white; }
+/* A small genre (few games) is lighter, like in the other boxes */
+[class*="st-key-genre_tile_few_"] { opacity: 0.55; }
+.sheet { border: 3px solid __DARK__; border-radius: 18px; padding: 1.2rem 1.6rem; margin-top: 1.2rem;
+    background: __SAND__66; }
+.sheet-title { font-size: 1.6rem; font-weight: 800; color: __DARK__; margin-bottom: 0.8rem; }
+.sheet-row { display: grid; grid-template-columns: 9.5rem 1fr 23rem; gap: 1rem;
+    align-items: center; margin: 0.7rem 0; }
+.sheet-name { font-family: __PIXEL__; font-size: 0.8rem; text-transform: uppercase; color: __DARK__; }
+.sheet-blocks { display: flex; gap: 4px; }
+.sheet-blocks i { flex: 1; height: 1.8rem; border-radius: 4px; background: white;
+    border: 2px solid __DARK__; }
+.sheet-all i.on { background: __BLUE__; }
+.sheet-recent i.on { background: __ACCENT__; }
+.sheet-value { font-size: 1.15rem; font-weight: 700; color: __DARK__; }
+.sheet-change { display: inline-block; border: 3px solid; border-radius: 14px; background: white;
+    padding: 0.4rem 1.1rem; margin-top: 0.8rem; font-size: 1.5rem; font-weight: 800; }
+.sheet-change span { margin-left: 1rem; font-size: 1.15rem; font-weight: 700; }
+.sheet-lower { color: __ACCENT__; border-color: __ACCENT__; }
+.sheet-higher { color: __GOOD__; border-color: __GOOD__; }
+.sheet-same, .sheet-none { color: __DARK__; border-color: __DARK__; }
 
 /* The description of the game: big enough for a presentation */
 .st-key-about_text p { font-size: 1.4rem; line-height: 1.6; }

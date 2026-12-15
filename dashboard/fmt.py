@@ -22,28 +22,72 @@ def games_text(count):
     return f"{games} game" if games == 1 else f"{games} games"
 
 
-def size_line(genres, small_below):
-    """The 'what this means' line under the size bars. It is worked out from the data.
+def genre_tip(genre, game_count, few):
+    """The first line of a tooltip: the genre, its game count, and a warning if it is small."""
+    text = f"{genre} · {games_text(game_count)}"
+    return f"{text} · few games, read with care" if few else text
 
-    Only genres with at least `small_below` games are named. A small genre is never named,
-    it is only counted ("3 of the 12 genres have fewer than 4 games").
+
+def positive_text(pct, reviews):
+    """'86.3% positive (1,167,089 reviews)'. The count always sits next to the percent."""
+    if pd.isna(pct):
+        return f"{NO_DATA} ({count_text(reviews)} reviews)"
+    return f"{pct_text(pct)} positive ({count_text(reviews)} reviews)"
+
+
+def change_direction(all_time, recent):
+    """'lower', 'higher', 'same' or 'none' (no data): the last 30 days against all time.
+
+    It rounds to one decimal like the text, so 'same' and the text always agree.
     """
-    big = genres[genres["game_count"] >= small_below]
-    total = len(genres)
-    few = total - len(big)
-    parts = []
-    if not big.empty:
-        most = big["game_count"].max()
-        names = big.loc[big["game_count"] == most, "genre"].tolist()
-        games = int(most)
-        if len(names) == 1:
-            parts.append(f"{names[0]} has {games} games, the most of any genre.")
-        else:
-            parts.append(f"{', '.join(names)} have {games} games each, the most of any genre.")
-    if few:
-        verb = "has" if few == 1 else "have"
-        parts.append(f"{few} of the {total} genres {verb} fewer than {small_below} games.")
-    return " ".join(parts)
+    if pd.isna(all_time) or pd.isna(recent):
+        return "none"
+    points = round(float(recent) - float(all_time), 1)
+    if points == 0:
+        return "same"
+    return "higher" if points > 0 else "lower"
+
+
+def change_text(all_time, recent):
+    """How far the last 30 days are from all time, in points. No data if one is missing."""
+    direction = change_direction(all_time, recent)
+    if direction == "none":
+        return NO_DATA
+    if direction == "same":
+        return "no change"
+    points = abs(round(float(recent) - float(all_time), 1))
+    return f"{points:.1f} points {direction}"
+
+
+def change_range_text(all_time, recent):
+    """'86.3% \u2192 62.7%': from the all-time share to the last 30 days (with an arrow)."""
+    if pd.isna(all_time) or pd.isna(recent):
+        return NO_DATA
+    return f"{pct_text(all_time)} \u2192 {pct_text(recent)}"
+
+
+def blocks_filled(pct, blocks):
+    """How many of the `blocks` blocks of a health bar are full. No data is an empty bar.
+
+    One block is 100 / blocks points, and a part of a block rounds half up (86.3% is 9 of 10).
+    The exact percent is always written next to the bar.
+    """
+    if pd.isna(pct):
+        return 0
+    return min(blocks, int(float(pct) / (100 / blocks) + 0.5))
+
+
+def good_to_know(tracking_start, small_below):
+    """The few lines at the bottom of the Genres page: what the numbers are and are not."""
+    return [
+        f"Players means players now (the newest run). The history starts on {tracking_start:%Y-%m-%d}.",
+        "A game with several genres counts in each of them, so genres overlap and never add up.",
+        (
+            f"A lighter bar is a genre with fewer than {small_below} games: it is noisy. "
+            "Early Access and Free To Play are Steam tags, not genres in the usual sense."
+        ),
+        "This shows reviews and players as they are. It does not show sales, and it does not show why.",
+    ]
 
 
 def avg_text(value):

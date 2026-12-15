@@ -85,9 +85,10 @@ def player_history(conn, since, load_id):
 
 
 def game_profile(conn, steam_appid):
-    """The info card of one game (website, description, categories) from mart_game_profile."""
+    """The info card of one game from mart_game_profile (text, categories, release)."""
     sql = f"""
-        select steam_appid, name, website, short_description, categories_text
+        select steam_appid, name, website, short_description, categories_text,
+               release_year, release_date_text
         from {MARTS}.MART_GAME_PROFILE
         where steam_appid = ?
     """

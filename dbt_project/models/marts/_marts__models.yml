@@ -119,7 +119,7 @@ models:
 
   - name: mart_game_profile
     description: >
-      (Business): The small info card of a game: its website, a short description and its Steam categories.
+      (Business): The small info card of a game: its website, a short description, its Steam categories and its release year.
       (Technical): One row per game, from the newest row of each game (int_steam__games_latest).
       It does not change from run to run, so it has no load_id. The category list is readable text.
       A missing value stays NULL, never an empty text.
@@ -150,6 +150,12 @@ models:
 
       - name: categories_text
         description: Steam categories as text, for example Single-player, Steam Achievements. NULL when there are none.
+
+      - name: release_year
+        description: Year of the release date, for example 2017. NULL when Steam gives no real date (a game that is not out yet). No not_null test on purpose.
+
+      - name: release_date_text
+        description: The release date as Steam writes it, for example 17 Jan, 2017, or Coming soon or To be announced for a game that is not out. NULL when missing.
 
 
   - name: mart_portfolio_overview

@@ -82,6 +82,16 @@ def test_price_text_separates_free_no_price_and_a_price():
     assert fmt.price_text(19.99) == "€19.99"
 
 
+def test_release_text_gives_the_year_the_store_text_or_no_data():
+    assert fmt.release_text(2017, "17 Jan, 2017") == "2017"
+    assert fmt.release_text(2017.0, None) == "2017"  # pandas makes the year a float
+    assert fmt.release_text(None, "Coming soon") == "Coming soon"
+    assert fmt.release_text(float("nan"), "To be announced") == "To be announced"
+    assert fmt.release_text(None, None) == "no data"
+    assert fmt.release_text(float("nan"), float("nan")) == "no data"
+    assert fmt.release_text(None, "  ") == "no data"  # an empty text is no data too
+
+
 def test_review_columns_keep_the_count_next_to_the_percent():
     df = pd.DataFrame(
         {
@@ -303,9 +313,36 @@ def test_about_lists_values_as_pills_and_says_no_data_for_what_is_missing():
     assert game_page.split_values("") == []
     lists = game_page.value_lists({"categories_text": None}, "Strategy")
     assert lists == [("Genres", ["Strategy"]), ("Categories", [])]
-    assert game_page.fact_tiles("€49.99", 281990) == [("Price", "€49.99"), ("App ID", "281990")]
     assert game_page.store_url(281990) == "https://store.steampowered.com/app/281990"
     assert "no data" in game_page.pills_html("Categories", [], "#000", "#fff")
+
+
+def test_fact_tiles_show_price_released_and_app_id():
+    year = {"release_year": 2016.0, "release_date_text": "9 May, 2016"}
+    assert game_page.fact_tiles("€49.99", 281990, year) == [
+        ("Price", "€49.99"),
+        ("Released", "2016"),
+        ("App ID", "281990"),
+    ]
+    # A game that is not out shows the store text, never a year.
+    soon = {"release_year": float("nan"), "release_date_text": "Coming soon"}
+    assert game_page.fact_tiles("no price", 1, soon)[1] == ("Released", "Coming soon")
+    # No date at all, or a game with no profile row: no data, never 0.
+    nothing = {"release_year": None, "release_date_text": None}
+    assert game_page.fact_tiles("no price", 1, nothing)[1] == ("Released", "no data")
+    assert game_page.fact_tiles("no price", 1, {})[1] == ("Released", "no data")
+    # The tile text is HTML-safe like the other tiles.
+    tile = game_page.tile_html("Released", "<b>2016</b>", "#000")
+    assert "<b>2016</b>" not in tile
+    assert "&lt;b&gt;2016&lt;/b&gt;" in tile
+
+
+def test_game_profile_reads_the_release_columns():
+    conn = FakeConn(pd.DataFrame({"STEAM_APPID": [281990]}))
+    data.game_profile(conn, 281990)
+    sql, _params, _ttl = conn.calls[0]
+    assert "release_year" in sql
+    assert "release_date_text" in sql
 
 
 def test_html_text_is_escaped_so_a_game_name_cannot_break_the_page():

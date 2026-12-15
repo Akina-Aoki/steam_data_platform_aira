@@ -10,7 +10,7 @@ import streamlit as st
 
 import data
 from charts import line_chart, number_bars, sentiment_bar
-from fmt import count_text, pct_text, plain
+from fmt import count_text, pct_text, plain, release_text
 from theme import (
     ACCENT,
     BAD,
@@ -36,9 +36,14 @@ def split_values(text):
     return [value.strip() for value in str(text).split(",") if value.strip()]
 
 
-def fact_tiles(price, appid):
-    """Label and value of the two fact tiles of the About block."""
-    return [("Price", price), ("App ID", str(int(appid)))]
+def fact_tiles(price, appid, profile):
+    """Label and value of the three fact tiles of the About block.
+
+    `profile` is one row of mart_game_profile (or {} if the game has none). A game that is
+    not out shows its store text ('Coming soon'), a game with no date shows 'no data'.
+    """
+    released = release_text(profile.get("release_year"), profile.get("release_date_text"))
+    return [("Price", price), ("Released", released), ("App ID", str(int(appid)))]
 
 
 def value_lists(profile, genres_text):
@@ -85,16 +90,21 @@ def pills_html(label, values, background, color):
 def render_about(profile, genres_text, appid, price):
     """The About block. `profile` is one row of mart_game_profile, or None if the game has none.
 
-    The description is big (it is read from a distance). Price and App ID are tiles, the
-    genres and categories are pills, and the two buttons open Steam and the game's website.
+    The description is big (it is read from a distance). Price, Released and App ID are
+    tiles, the genres and categories are pills, and the two buttons open Steam and the
+    game's website.
     """
     profile = {} if profile is None else profile
     st.subheader("About this game")
     with st.container(key="about_text"):
         st.write(plain(profile.get("short_description")))
-    price_tile, id_tile, store, site = st.columns(4, vertical_alignment="center")
-    (_, price_value), (_, id_value) = fact_tiles(price, appid)
+    # Released is wider than the others: 'To be announced' must fit on one or two lines.
+    price_tile, released_tile, id_tile, store, site = st.columns(
+        [1, 1.4, 1, 1.2, 1], vertical_alignment="center"
+    )
+    (_, price_value), (_, released_value), (_, id_value) = fact_tiles(price, appid, profile)
     price_tile.markdown(tile_html("Price", price_value, ACCENT), unsafe_allow_html=True)
+    released_tile.markdown(tile_html("Released", released_value, DARK), unsafe_allow_html=True)
     id_tile.markdown(tile_html("App ID", id_value, DARK), unsafe_allow_html=True)
     store.link_button(
         "Steam store page",

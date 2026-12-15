@@ -25,6 +25,20 @@ def price_text(value, is_free=False):
     return "no price" if pd.isna(value) else f"€{float(value):.2f}"
 
 
+def release_text(release_year, release_date_text):
+    """The text of the 'Released' tile. Same order as the SQL coalesce of the portfolio mart.
+
+    1. The year, for example '2017'. It may arrive as 2017.0 from pandas.
+    2. The store text of a game that is not out: 'Coming soon' or 'To be announced'.
+    3. 'no data' when both are missing.
+    """
+    if not pd.isna(release_year):
+        return str(int(release_year))
+    if not pd.isna(release_date_text) and str(release_date_text).strip():
+        return str(release_date_text).strip()
+    return NO_DATA
+
+
 def review_columns(df):
     """The four review columns of every table. A count always sits next to its percent."""
     return {

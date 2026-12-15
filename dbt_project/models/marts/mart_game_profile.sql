@@ -2,9 +2,9 @@
 -- Layer: MARTS (a table the dashboard reads)
 --
 -- WHAT IT GIVES YOU
--- The small "info card" of a game: its website, a short description and its
--- Steam categories. One row per game, nothing about prices, reviews or players
--- (those change every run and live in mart_game_detail).
+-- The small "info card" of a game: its website, a short description, its
+-- Steam categories and its release year. One row per game, nothing about prices,
+-- reviews or players (those change every run and live in mart_game_detail).
 --
 -- WHY IT IS A SEPARATE MART
 -- The dashboard may only read the MARTS schema. These columns sat in dim_game,
@@ -33,7 +33,12 @@ final as (
 
         -- The list comes as JSON. ["Single-player", "Steam Achievements"] becomes
         -- Single-player, Steam Achievements. The same pattern as genres_text in dim_game.
-        nullif(array_to_string(categories::array, ', '), '') as categories_text
+        nullif(array_to_string(categories::array, ', '), '') as categories_text,
+
+        -- Same rule as dim_game. NULL when Steam gives no real date (for a game
+        -- that is not out, release_date_text says "Coming soon" or "To be announced").
+        year(release_date) as release_year,
+        release_date_text
 
     from games
 

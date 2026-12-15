@@ -74,6 +74,8 @@ Match column: **open**, **match**, or **no match** (then I write why). "Page" is
 | C16 | Games | Players now, 24 hour high and high since, per game | SQL (list of 81 games): Hearts of Iron IV 18,150 / 35,112 / 46,254, Crusader Kings III 9,711 / 17,053 / 22,155, Stellaris 7,611 / 11,594 / 15,229, small games: Europa Universalis: Rome - Gold Edition 1 / 4 / 4, Teleglitch: Die More Edition 0 / 5 / 5. 18 games have a real 0 now and 4 games (LEGO Skylines, Guardians of the Wild Sky, Prison Architect 2, Afterworld) have empty values. Page, Stellaris only (screenshots, the hour 9 run `1797321617.0831428`): Playing now 7,392, which is the `player_count` of that run (hour 9, SQL row in C17). Last 24 hours highest 11,594 and Highest all history 15,229 are the same as the SQL above (the highs did not change from hour 8 to hour 9). The line chart ends at about 7.4k. **The other two games are not compared yet.** | open (1 of 3 games) | 2026-12-15 |
 | C17 | Games | Reviews, price and info of Stellaris | SQL: price 49.99, 141,026 reviews, 85.2% positive, 1,172 reviews in the last 30 days, 44.5% positive in the last 30 days, website `https://www.stellaris.com/`, categories start `Single-player, Multi-player, PvP, Online...` (cut in the screenshot). One day earlier (C9) it was 140,998 reviews, 1,152 recent and 45.5%, so the moves are small and fit one day. The page (screenshots, 2026-12-15) showed a newer run than `$run`: 141,027 reviews and 1,173 recent. SQL on the last 3 runs (`load_id`, hour): `1797321617.0831428` (hour 9) 141,027 / 1,173, `1797318015.3824358` (hour 8) 141,026 / 1,172, `1797314420.1921036` (hour 7) 141,025 / 1,171. So the page shows the hour 9 run, and its numbers are the same as that row. Same on the page: 85.2% positive (14.8% negative), 44.5% positive in the last 30 days (55.5% negative), price €49.99, App ID 281990, genres Simulation and Strategy, and 14 category pills starting with the same four as the SQL (Single-player, Multi-player, PvP, Online PvP) and ending with Steam Cloud and Family Sharing. The website button is on the page, its address was not read. **Only one game is compared, the box in B10 asks for 3.** | match for Stellaris | 2026-12-15 |
 | C18 | Games | The category filter list | SQL: 46 different categories. `Family Sharing` is on all 81 games, `Single-player` on 78, `Multi-player` on 53. 10 categories have only 1 game. One value is a raw Steam text key: `#category_playable_at_your_own_pace` (1 game). The filter builds its list from the same `categories_text`, so this key shows in the filter too. Page: not looked at yet. | finding | 2026-12-15 |
+| C19 | Genres | Price level of a game in Python (`fmt.price_level`) against the portfolio mart | Reserved. Done when G9 starts, because the function is first needed there. Expected counts of the run of 2026-12-14: 27, 19, 16, 11, Free 2, No price 6. | open | |
+| C20 | Games | The "Released" tile in the About block (G3) | SQL (`MART_GAME_PROFILE`): Europa Universalis: Rome - Gold Edition 2008 (`18 Dec, 2008`), Transport Fever 3 2026 (`29 Sep, 2026`), Guardians of the Wild Sky NULL and `Coming soon`, Afterworld NULL and `To be announced`. Page on localhost (my word, 2026-12-15): Stellaris `2016` (my screenshot), Europa Universalis: Rome - Gold Edition `2008`, Transport Fever 3 `2026`, Guardians of the Wild Sky `Coming soon`, Afterworld `To be announced`. All five match. Snowflake: not looked at yet (G12). | match | 2026-12-15 |
 
 The SQL of each check is in the section with the same ID.
 
@@ -348,6 +350,23 @@ order by games desc;
 ```
 
 This is what the category filter offers. Look for values that do not help (a category that all games have) and values that are not text for people.
+
+### C19 Price level in Python against the portfolio mart
+
+Written when G9 starts. The six counts of `MART_PORTFOLIO_OVERVIEW` (group type `price_level`, newest run) must equal the counts of `fmt.price_level` over the games of the same run.
+
+### C20 The "Released" tile
+
+```sql
+select name, release_year, release_date_text
+from MART_GAME_PROFILE
+where release_year = (select min(release_year) from MART_GAME_PROFILE)
+   or release_year = (select max(release_year) from MART_GAME_PROFILE)
+   or release_year is null
+order by release_year nulls last, name;
+```
+
+The tile of an old game, a new game and a game that is not out must say the same as this table: the year, or the store text (`Coming soon`, `To be announced`) when the year is NULL. A game with no date at all would say `no data`, never 0. The query returned 6 rows on 2026-12-15 (the oldest, the newest and the 4 games with no year), so no game has both values missing. Closed on 2026-12-15 (my word): I looked at the four games of the table and Stellaris on the page, and all five match.
 
 ## 4. The rules of doc 13, on every tab
 

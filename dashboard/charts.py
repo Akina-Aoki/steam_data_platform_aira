@@ -42,6 +42,14 @@ def tick_step(hours):
     return 24
 
 
+# The dots on a line. A run alone after a gap has no line to join, so it is only a dot:
+# big enough to see, and the x axis has a little room, so the newest dot is not on the edge.
+POINT_SIZE = 70
+X_PADDING = 10
+# The dashed line that joins the runs across a gap (the data is missing there, not zero).
+GAP_DASH = [6, 6]
+GAP_OPACITY = 0.5
+
 # Text of the chart axes: big, bold and pink-red, so it is easy to see on a projector.
 AXIS_FONT = 18
 AXIS_TITLE_FONT = 20
@@ -89,7 +97,9 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     """A line over the runs, broken where runs are missing. One line per `by` value.
 
     A row with no value is left out, so it is a gap and never a 0. The dots stay,
-    so a segment of one single run is still visible.
+    so a segment of one single run is still visible. A faint dashed line runs under the
+    solid one through every run: it only shows across a gap, to join what is on both sides.
+    It has no dots and no tooltip, so it adds no numbers.
     """
     df = df.assign(**{column: pd.to_numeric(df[column], errors="coerce")})
     df = add_segments(df.dropna(subset=[column]), by)
@@ -114,23 +124,37 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
         y_options["tickMinStep"] = 1
     y_axis = alt.Axis(**y_options)
     encode = {
-        "x": alt.X("run_time:T", title=None, axis=x_axis),
+        "x": alt.X("run_time:T", title=None, scale=alt.Scale(padding=X_PADDING), axis=x_axis),
         "y": alt.Y(f"{column}:Q", title=title, scale=alt.Scale(zero=zero), axis=y_axis),
         "tooltip": [
             alt.Tooltip("run_time:T", title="Run start", format="%Y-%m-%d %H:%M"),
             alt.Tooltip(f"{column}:Q", title=title),
         ],
     }
+    # The same x and y objects on both layers: an axis set on one layer only can hide the other.
+    bridge = {"x": encode["x"], "y": encode["y"]}
+    dash = {"strokeDash": GAP_DASH, "opacity": GAP_OPACITY}
     if by is None:
         encode["detail"] = "segment:N"
         mark = alt.Chart(df).mark_line(
-            color=BAR_COLOR, point=alt.OverlayMarkDef(color=BAR_COLOR, size=20)
+            color=BAR_COLOR, point=alt.OverlayMarkDef(color=BAR_COLOR, size=POINT_SIZE)
         )
+        dashed = alt.Chart(df).mark_line(color=BAR_COLOR, **dash)
     else:
         encode["detail"] = [f"{by}:N", "segment:N"]
         encode["color"] = alt.Color(f"{by}:N", title=None)
-        mark = alt.Chart(df).mark_line(point=alt.OverlayMarkDef(size=20))
-    return mark.encode(**encode).properties(height=CHART_HEIGHT)
+        bridge.update(detail=f"{by}:N", color=encode["color"])
+        mark = alt.Chart(df).mark_line(point=alt.OverlayMarkDef(size=POINT_SIZE))
+        dashed = alt.Chart(df).mark_line(**dash)
+    # The dashed layer is first, so the solid line is drawn on top of it.
+    layers = alt.layer(dashed.encode(**bridge), mark.encode(**encode))
+    return layers.properties(height=CHART_HEIGHT)
+
+
+def has_gap(df, column, gap_minutes=GAP_MINUTES):
+    """True if the runs that have a value break into more than one segment (a gap in the line)."""
+    runs = df[pd.to_numeric(df[column], errors="coerce").notna()]
+    return bool(not runs.empty and add_segments(runs, gap_minutes=gap_minutes)["segment"].max() > 0)
 
 
 def label_y(order):

@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 import data
-from charts import line_chart, number_bars, sentiment_bar
+from charts import has_gap, line_chart, number_bars, sentiment_bar
 from fmt import count_text, pct_text, plain, release_text
 from theme import (
     ACCENT,
@@ -234,6 +234,9 @@ def render_chart(history, appid, load_id, key):
     choice = st.radio("Zoom", list(ZOOM), horizontal=True, key=key, label_visibility="collapsed")
     window = zoom_window(mine, load_id, ZOOM[choice])
     if window["player_count"].notna().any():
-        st.altair_chart(line_chart(data.add_run_time(window), "player_count", "Players"))
+        runs = data.add_run_time(window)
+        st.altair_chart(line_chart(runs, "player_count", "Players"))
+        if has_gap(runs, "player_count"):
+            st.caption("Dashed line: no data for the hours in between.")
     else:
         st.info("No player count in this window.")

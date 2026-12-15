@@ -178,6 +178,54 @@ def test_add_segments_counts_each_game_on_its_own():
     assert list(out["segment"]) == [0, 0, 1, 0, 0, 0]
 
 
+def test_a_run_alone_after_a_gap_is_a_dot_big_enough_to_see_with_room_at_the_edge():
+    start = pd.Timestamp("2026-12-15 12:00")
+    hours = [0, 1, 2, 8]  # the runs of 14:00 to 19:00 are missing, then one run
+    df = pd.DataFrame(
+        {
+            "run_time": [start + timedelta(hours=h) for h in hours],
+            "player_count": [10, 20, 30, 40],
+        }
+    )
+    spec = charts.line_chart(df, "player_count", "Players").to_dict()
+    rows = next(iter(spec["datasets"].values()))
+    assert [row["segment"] for row in rows] == [0, 0, 0, 1]  # the last run is a segment alone
+    solid = spec["layer"][1]
+    assert solid["mark"]["point"]["size"] == charts.POINT_SIZE >= 50  # a dot, not a speck
+    assert solid["encoding"]["x"]["scale"]["padding"] == charts.X_PADDING > 0
+
+
+def test_a_dashed_line_runs_under_the_solid_one_through_every_run_with_no_dots_and_no_tooltip():
+    start = pd.Timestamp("2026-12-15 12:00")
+    df = pd.DataFrame(
+        {
+            "run_time": [start + timedelta(hours=h) for h in [0, 1, 8]],
+            "player_count": [10, 20, 40],
+        }
+    )
+    dashed, solid = charts.line_chart(df, "player_count", "Players").to_dict()["layer"]
+    assert dashed["mark"]["strokeDash"] == charts.GAP_DASH and dashed["mark"]["opacity"] < 1
+    assert "point" not in dashed["mark"]  # no dots: the numbers are on the solid line
+    assert "tooltip" not in dashed["encoding"]
+    assert "detail" not in dashed["encoding"]  # one line through all runs, so it joins the gap
+    assert solid["encoding"]["detail"]["field"] == "segment"  # the solid line breaks
+    assert dashed["encoding"]["x"] == solid["encoding"]["x"]  # the axis is not hidden
+
+
+def test_has_gap_is_true_only_when_runs_are_more_than_90_minutes_apart():
+    start = pd.Timestamp("2026-12-15 12:00")
+
+    def runs(hours, counts):
+        return pd.DataFrame(
+            {"run_time": [start + timedelta(hours=h) for h in hours], "player_count": counts}
+        )
+
+    assert charts.has_gap(runs([0, 1, 2], [1, 2, 3]), "player_count") is False
+    assert charts.has_gap(runs([0, 1, 8], [1, 2, 3]), "player_count") is True
+    assert charts.has_gap(runs([0, 1, 2], [1, None, 3]), "player_count") is True  # a missing hour
+    assert charts.has_gap(runs([0], [None]), "player_count") is False  # nothing to draw
+
+
 def test_line_chart_leaves_a_missing_value_out_as_a_gap_and_never_draws_a_zero():
     start = pd.Timestamp("2026-12-14 08:00")
     df = pd.DataFrame(
@@ -709,7 +757,9 @@ def test_line_chart_x_axis_shows_the_hour_and_the_date_only_at_midnight():
             "player_count": list(range(48)),
         }
     )
-    axis = charts.line_chart(df, "player_count", "Players").to_dict()["encoding"]["x"]["axis"]
+    layers = charts.line_chart(df, "player_count", "Players").to_dict()["layer"]
+    axis = layers[1]["encoding"]["x"]["axis"]
+    assert layers[0]["encoding"]["x"]["axis"] == axis  # the same axis on both layers
     # tickCount={"interval": "hour", "step": n} blanks the whole chart (Vega error), so the
     # label positions are listed: 48 hours gives a label every 6 hours, from midnight.
     assert "tickCount" not in axis

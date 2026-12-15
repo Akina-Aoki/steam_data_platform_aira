@@ -405,6 +405,8 @@ Status of each rule on each part of the Games page. `open` means not looked at y
 - The numbers are as old as the last Dagster run. While Dagster is off, the page shows a yellow warning.
 - Many years hold only 2 or 3 games, so a percent per year is noisy. The game count is always shown.
 - The Snowflake runtime may offer an older Streamlit than my PC. That is checked in ticket A8.
+- **Known limits, not fixed (my decision, 2026-12-15: no more enhancing the dashboard for now):** in Snowflake the pixel font is blocked (it shows as a plain font), the store button and the radio dots are blue, and the first label of the time axis can be cut off. A change of 0 shows with an up arrow (C9, C10). The line under a game says "counted at hour" even when the game has no count (C12). The player history starts on 2026-12-13, so the totals and the highs are only about those days.
+- **Not answered by the dashboard (dropped, my decision):** pricing and discounts, release lifecycle (newer against older releases), and the change of reviews over time. The thesis says so.
 
 ## 6. Results
 

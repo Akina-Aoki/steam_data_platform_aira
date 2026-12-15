@@ -2,9 +2,11 @@
 
 ## Overview
 
-The dashboard is a Streamlit app in `dashboard/`. It reads the three marts in `STEAM_DB.MARTS` as `STEAM_REPORTER` and nothing else ([doc 16](16_dbt_marts.md)). It has three tabs and a freshness banner. This document records how I checked every number on it against SQL. A wrong number on a dashboard is worse than no dashboard.
+The dashboard is a Streamlit app in `dashboard/`. It reads the three marts in `STEAM_DB.MARTS` as `STEAM_REPORTER` and nothing else ([doc 16](16_dbt_marts.md)). It is one page, the Games page (one tab), with a freshness banner. From top to bottom: genre cards that filter the whole page (with a stat sheet and an "All genres in numbers" box), the total players, the most played games, and one game. This document records how I checked every number on it against SQL. A wrong number on a dashboard is worse than no dashboard.
 
 **Status (2026-12-14):** the code is written and the unit tests pass. The checks C1 to C12 were run on 2026-12-14 against the run `1797231642.6827362` (role `STEAM_REPORTER`). Most numbers match the SQL. Still open: C2 (the number of names in the Game selector was not counted) and C12 (the free game `Knights of Pen and Paper 2: Fre...` was not seen on the Game tab). Two display problems were found and are not fixed yet (see section 6). The warning box of C1 was not seen, because it needs a run older than 2 hours.
+
+**Status (2026-12-15, end of the day):** the page changed a lot after the first checks. The Genres tab was removed, and the genre and category drop-downs were replaced by genre cards (see the ticket file 30, Part C). The zoom is 24 h, 7 days, since 13 Dec, and a dashed line joins the runs across a gap. The checks C13 to C18 were written with their SQL, C20 (the Released tile) matches, C21 is a finding and C22 (the game count of a card) is written but **not run**. The page side of C13 to C17 is not compared (my decision, "I trust my data"). `uv run pytest -q` and `uv run ruff check` pass. **The dashboard works in Snowflake (my word, 2026-12-15).** Open: C22, C15 on the page, C2 (gone with the old Game selector), the warning box of C1.
 
 `Steam Data → dlt → STEAM_RAW → dbt → MARTS → Streamlit (first on my PC, then in Snowflake)`
 
@@ -12,10 +14,10 @@ The dashboard is a Streamlit app in `dashboard/`. It reads the three marts in `S
 
 | File | What it does |
 |---|---|
-| `streamlit_app.py` | Page setup, the connection, the newest run, the freshness banner, the three tabs |
+| `streamlit_app.py` | Page setup, the connection, the newest run, the freshness banner, the Games tab (the only tab) |
 | `data.py` | All SQL. One function per question. `latest_run()` is the one definition of "now". |
 | `fmt.py` | How a value is written. A missing value is `no data`, never 0. |
-| `charts.py` | Two chart builders: bars and the history dots |
+| `charts.py` | The charts: the player line (a solid line that breaks at a gap, a dashed line across it, big dots), the number bars of a game, the positive and negative bar |
 | `theme.py` | Colors, the split list, constants |
 | `tab_games.py`, `genre_cards.py`, `game_page.py` | The Games page, its genre cards (they filter the page), and the game box. Each has `render` functions |
 
@@ -26,8 +28,8 @@ Tests: `tests/test_dashboard.py` uses a fake connection, so it tests the code bu
 | "Now" is the newest run, sorted by `try_to_double(load_id)` | `load_id` is text. The hour repeats when the clocks go back, so it is never used for ordering. |
 | Values go into the SQL as `?` bind parameters | Streamlit sets the connector to `qmark`. My first try with `%(name)s` failed. |
 | Results are cached 5 minutes (`ttl=300`) | A new run shows up without a restart |
-| Tabs in one app, not a `pages/` folder | Fewer unknowns for the deploy inside Snowflake |
-| History is one dot per run, not joined | Some hours have no run. A line would draw a trend over a gap. |
+| One page in one app (a `pages/` folder is not used) | Fewer unknowns for the deploy inside Snowflake. The Genres tab was removed on 2026-12-15 and the genre cards replaced the filters |
+| History is a solid line that breaks where a run is missing, with a dashed line across the gap | Some hours have no run. A solid line would draw a trend over a gap. The dashed line says "no data in between" and has no numbers of its own |
 | Time axis is the `load_id` turned into Stockholm time | One point per run, right order |
 
 ## 2. How I check
@@ -385,15 +387,17 @@ order by g.game_count desc, g.genre;
 
 The number on a card comes from the genre mart. The table and the total below it come from the games that have the genre in `genres_text`. The two columns must be equal in every row. A game with several genres counts in each of them.
 
-## 4. The rules of doc 13, on every tab
+## 4. The rules of doc 13, on the page
 
-| Rule | Portfolio | Genres | Game |
+Status of each rule on each part of the Games page. `open` means not looked at yet, so it is not claimed.
+
+| Rule | Genre cards and stat sheet | Totals and table | Game box |
 |---|---|---|---|
-| NULL is never 0 | open | open | open |
-| The review count sits next to the percent | open | open | open |
-| Nothing is added up across runs | open | open | open |
-| Genres are never added together | not used | open | not used |
-| No ranking of games and no list of falling games | open | open | open |
+| NULL is never 0 | tested in code; `Massively Multiplayer` not looked at on the page | open | C12 (open) |
+| The review count sits next to the percent | seen on the page (`85.6% positive (1,083,569 reviews)`) | not used | open |
+| Nothing is added up across runs | not used | open (C13, C14) | not used |
+| Genres are never added together | no total over genres (the card counts overlap, shown in the table) | not used | not used |
+| No ranking of games and no list of falling games | not used | open | open |
 
 ## 5. Limits
 
@@ -413,3 +417,8 @@ Filled in as I run the checks (date, what I saw, and what I changed).
 | 2026-12-14 | C12 (Game tab) | `Afterworld` has no player count (`no data`), but the line under it says "counted at hour 8". The player row of the game exists with no count, so `collected_hour_local` is filled. | Wording only, not fixed yet. `hour_text` looks only at the hour. To decide. |
 | 2026-12-15 | C13, C16 (SQL only) | The total 65,004 equals the sum of the 77 `players_now` values of the game list. | Nothing to change. The page is still to be compared. |
 | 2026-12-15 | C18 | The raw Steam key `#category_playable_at_your_own_pace` is in the category list. `Family Sharing` is on all 81 games, so choosing it filters nothing. | Display only, not fixed yet. To decide: hide the keys that start with `#`, and maybe `Family Sharing`. |
+| 2026-12-15 | C20 | The Released tile matches SQL for Stellaris (2016) and the four other games. | Nothing to change. |
+| 2026-12-15 | C21 | In 4 of the 6 big genres, one game has about half or more of the genre's players now (RPG 82.3%, Adventure 64.7%, Action 90.6%, Indie 50.1%). | The average players per game was badly pulled by one game, so it is not on the page any more (the Genres tab was removed). A finding, kept for the thesis. |
+| 2026-12-15 | Page | The Genres tab was replaced by genre cards on the Games page. The category filter and its list (C18) are gone. The chart had a gap after 14:00 (no Dagster runs from 15:00 to 19:00, Wi-Fi) and the newest run was a tiny dot. | Bigger dots, room at the edge and a dashed line across the gap. The solid line still breaks, so a missing hour is never 0. |
+| 2026-12-15 | Snowflake | The new Games page (cards, stat sheet, table box, 24 h zoom) runs in Snowflake (my word: "It's working properly in Snowflake"). | Nothing to change. The last upload and screenshots are planned for 2026-12-21. |
+| 2026-12-15 | C22, C15 | Not run yet. | Run the SQL of C22 and C15 and write the result here. |

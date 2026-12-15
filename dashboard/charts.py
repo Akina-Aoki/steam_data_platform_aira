@@ -5,23 +5,16 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 
-from theme import ACCENT, BAD, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, GOOD
-
-
-def bar_chart(df, category, value, *, horizontal=False, tooltip=None):
-    """Bars in the order of the rows. The order is set here, not by the chart."""
-    order = list(df[category])
-    if horizontal:
-        x = alt.X(f"{value}:Q", title="Games")
-        y = alt.Y(f"{category}:N", sort=order, title=None)
-    else:
-        x = alt.X(f"{category}:N", sort=order, title=None)
-        y = alt.Y(f"{value}:Q", title="Games")
-    return (
-        alt.Chart(df)
-        .mark_bar(color=BAR_COLOR)
-        .encode(x=x, y=y, tooltip=tooltip or [category, value])
-    )
+from theme import (
+    ACCENT,
+    BAD,
+    BAR_COLOR,
+    BLUE,
+    CHART_HEIGHT,
+    DARK,
+    GAP_MINUTES,
+    GOOD,
+)
 
 
 def add_segments(df, by=None, gap_minutes=GAP_MINUTES):
@@ -140,6 +133,16 @@ def line_chart(df, column, title, *, by=None, zero=True, whole=True):
     return mark.encode(**encode).properties(height=CHART_HEIGHT)
 
 
+def label_y(order):
+    """The labels on the left of a bar chart: big, dark, and wide enough for a long name."""
+    return alt.Y(
+        "label:N",
+        sort=order,
+        title=None,
+        axis=alt.Axis(labelFontSize=18, labelColor=DARK, labelLimit=340, ticks=False, domain=False),
+    )
+
+
 def number_bars(rows):
     """Horizontal bars with the number written at the end of each bar.
 
@@ -150,16 +153,7 @@ def number_bars(rows):
     df = pd.DataFrame(rows, columns=["label", "value", "text"])
     order = list(df["label"])
     top = max(float(df["value"].max()), 1.0)
-    base = alt.Chart(df).encode(
-        y=alt.Y(
-            "label:N",
-            sort=order,
-            title=None,
-            axis=alt.Axis(
-                labelFontSize=18, labelColor=DARK, labelLimit=340, ticks=False, domain=False
-            ),
-        )
-    )
+    base = alt.Chart(df).encode(y=label_y(order))
     bars = base.mark_bar(size=28).encode(
         x=alt.X("value:Q", title=None, axis=None, scale=alt.Scale(domain=[0, top * 1.3])),
         color=alt.Color(

@@ -27,6 +27,8 @@ Mart 2 is new. Doc 13 only had the game mart and the genre mart. I added it beca
 
 The picture shows the three marts with their 20 columns each and their keys. The source is [`marts.dbml`](../dbt_project/models/marts/marts.dbml), drawn on dbdiagram.io. The marts have no arrows, because they read from the star but are not part of it. The star has its own picture in [doc 13](13_conceptual_model.md), section 6.2.
 
+**A fourth, small mart was added later: `mart_game_profile`** (built 2026-12-14, B2). One row per game, no `load_id`: the things that do not change from run to run, so the Games page can read them from `MARTS`. Columns: `steam_appid`, `name`, `website`, `short_description`, `categories_text`, and since **2026-12-15** `release_year` and `release_date_text` (G1). It reads `int_steam__games_latest`. `release_year` is `year(release_date)`, as in `dim_game`. A game that is not out has NULL there and its store text (`Coming soon`, `To be announced`) in `release_date_text`. Its tests: same row count as `dim_game`, `steam_appid` unique and not null, `name` not null. There is no `not_null` on the release columns on purpose. Build of 2026-12-15: 81 rows, 5 of 5 passed. Details in [doc 13](13_conceptual_model.md), section 6.4. The sections below are about the first three marts.
+
 Every mart does the same three things:
 
 1. It reads only the star (`fact_game_snapshot`, `dim_game`), never raw data.

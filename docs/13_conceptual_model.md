@@ -207,6 +207,16 @@ Rules: a percent comes from sums, never from an average of percents. Players are
 
 Decided on 2026-11-19: the price bands use the regular price (`price_initial`), with edges at 10, 20 and 40. A missing price is a band called No price. Free games are a band called Free and are not in the price average. The 4 unreleased games show their store text in `release_year`.
 
+#### `mart_game_profile` (one game, no run)
+
+Not part of the star. **Built on 2026-12-14** (B2) for the Games page, because the dashboard reads `MARTS` only and `dim_game` is in `INTERMEDIATE`. It reads `int_steam__games_latest` (the newest row of each game). It has **one row per game and no `load_id`**, because these values do not change from run to run. Prices, reviews and players are not here (they change every run and live in `mart_game_detail`).
+
+| Group | Columns | Note |
+|---|---|---|
+| Key and name | `steam_appid`, `name` | `steam_appid` is unique. |
+| Info card | `website`, `short_description`, `categories_text` | A missing value is NULL, an empty list is NULL, never an empty text. |
+| Release | `release_year`, `release_date_text` | **Added 2026-12-15** (G1, my yes) for the "Released" tile on the Games page. `release_year` is `year(release_date)`, the same rule as `dim_game`. It is NULL for a game with no real date, and then `release_date_text` has the store text (`Coming soon`, `To be announced`). No `not_null` test, because NULL is valid. Checked 2026-12-15: 81 rows, Stellaris 2016, 4 games with NULL (3 `Coming soon`, 1 `To be announced`). The page shows `coalesce(year, text, 'no data')`, and `mart_portfolio_overview` uses the same text in its `release_year` group. |
+
 ### What changed from the proposal
 
 | Change | Reason |

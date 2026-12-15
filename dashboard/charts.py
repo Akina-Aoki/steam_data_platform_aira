@@ -5,7 +5,17 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 
-from theme import ACCENT, BAD, BAR_COLOR, BLUE, CHART_HEIGHT, DARK, GAP_MINUTES, GOOD, SOFT
+from theme import (
+    ACCENT,
+    BAD,
+    BAR_COLOR,
+    BLUE,
+    CHART_HEIGHT,
+    DARK,
+    GAP_MINUTES,
+    GOOD,
+    SOFT,
+)
 
 
 def add_segments(df, by=None, gap_minutes=GAP_MINUTES):

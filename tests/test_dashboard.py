@@ -13,7 +13,17 @@ import scroll
 import style
 import tab_games
 import tab_genres
-from theme import ACCENT, BAD, BLUE, DESCRIPTION, GOOD, HIGHEST_ALL, LAST_24H, PAGE_ID, SOFT
+from theme import (
+    ACCENT,
+    BAD,
+    BLUE,
+    DESCRIPTION,
+    GOOD,
+    HIGHEST_ALL,
+    LAST_24H,
+    PAGE_ID,
+    SOFT,
+)
 
 
 class FakeConn:

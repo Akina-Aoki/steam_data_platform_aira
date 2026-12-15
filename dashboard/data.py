@@ -95,20 +95,6 @@ def game_profile(conn, steam_appid):
     return _query(conn, sql, [int(steam_appid)])
 
 
-def game_categories(conn):
-    """The categories of every game (one row per game) from mart_game_profile.
-
-    Used by the category filter. categories_text looks like 'Single-player, Co-op',
-    and it is NULL for a game with no category. No values go into this SQL, so it has no `?`.
-    """
-    sql = f"""
-        select steam_appid, categories_text
-        from {MARTS}.MART_GAME_PROFILE
-        order by steam_appid
-    """
-    return _query(conn, sql)
-
-
 def run_started(load_id):
     """A load_id is Unix seconds: the start of the run, in Stockholm time."""
     stamp = pd.Timestamp(float(load_id), unit="s", tz="UTC")
@@ -166,12 +152,6 @@ def player_summary(df, load_id):
     out["now_hour"] = current["collected_hour_local"]
     out["high_24h"] = last_day.groupby("steam_appid")["player_count"].max()
     return out.reset_index()
-
-
-def with_categories(summary, categories):
-    """Add categories_text to the player summary. A game with no row keeps no data (NaN)."""
-    cats = categories[["steam_appid", "categories_text"]].astype({"steam_appid": int})
-    return summary.astype({"steam_appid": int}).merge(cats, on="steam_appid", how="left")
 
 
 def total_history(history, appids):

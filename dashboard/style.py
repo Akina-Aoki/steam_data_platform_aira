@@ -143,12 +143,25 @@ h1#__PAGE_ID__::after { content: "\2588"; margin-left: 0.5rem; font-size: 0.7em;
     border-radius: 14px; padding: 0.8rem 1.4rem; max-width: 62rem; }
 .st-key-description li { font-size: 1.2rem; line-height: 1.6; margin-bottom: 0.2rem; }
 
-/* ---- Arcade windows: the game box and the boxes of the Genres page ---- */
+/* ---- Arcade windows: the game box and the genre box ---- */
 .st-key-game_box, [class*="st-key-genre_box_"] { border: 3px solid __DARK__; border-radius: 22px;
     padding: 1.6rem 2rem; box-shadow: 8px 8px 0 __ACCENT__; background: white; }
 [class*="st-key-genre_box_"] { margin-bottom: 2.2rem; }
-/* The "Good to know" lines at the bottom of the Genres page */
-.st-key-genre_notes li { font-size: 1.15rem; line-height: 1.6; color: __DARK__; }
+
+/* "All genres in numbers": a drawer that opens and closes, like the genre box */
+.st-key-genre_table_box { margin-bottom: 2.2rem; }
+.st-key-genre_table_box [data-testid="stExpander"] details { border: 3px solid __DARK__;
+    border-bottom-width: 7px; border-radius: 22px; background: white;
+    box-shadow: 5px 5px 0 __SOFT__; transition: transform 0.12s, box-shadow 0.12s; }
+.st-key-genre_table_box [data-testid="stExpander"] details:hover { transform: translateY(-3px); }
+.st-key-genre_table_box [data-testid="stExpander"] details[open] { box-shadow: 8px 8px 0 __ACCENT__; }
+.st-key-genre_table_box [data-testid="stExpander"] summary { padding: 1rem 1.6rem;
+    border-radius: 18px; }
+.st-key-genre_table_box [data-testid="stExpander"] summary:hover { background: __SAND__66; }
+.st-key-genre_table_box [data-testid="stExpander"] summary p { font-size: 1.6rem;
+    font-weight: 800; color: __DARK__; }
+.st-key-genre_table_box [data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+    padding: 0 1.6rem 1.4rem 1.6rem; }
 
 /* ---- The number cards of the total: a score board tile each ---- */
 [class*="st-key-kpi_"] { border-radius: 16px; padding: 1rem 1.4rem; color: white;
@@ -167,12 +180,12 @@ __CARD_COLORS__
 .pill:hover { transform: translateY(-3px) rotate(-2deg); }
 /* The Zoom buttons under the charts */
 [class*="st-key-zoom_"] label p { font-size: 1.15rem; font-weight: 600; }
-/* "Rank by" and "Sort by": bigger choices */
-.st-key-rank_by label p, .st-key-genre_sort label p { font-size: 1.3rem; font-weight: 600; }
-[class*="st-key-zoom_"] label, .st-key-rank_by label, .st-key-genre_sort label {
+/* "Rank by": bigger choices */
+.st-key-rank_by label p { font-size: 1.3rem; font-weight: 600; }
+[class*="st-key-zoom_"] label, .st-key-rank_by label {
     transition: transform 0.1s; }
-[class*="st-key-zoom_"] label:hover, .st-key-rank_by label:hover,
-.st-key-genre_sort label:hover { transform: translateY(-2px); }
+[class*="st-key-zoom_"] label:hover, .st-key-rank_by label:hover {
+    transform: translateY(-2px); }
 
 /* ---- The genre roster (a character select) and the stat sheet of the picked genre ---- */
 [class*="st-key-genre_tile_"] button { width: 100%; min-height: 4.4rem; background: white;

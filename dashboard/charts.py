@@ -14,7 +14,6 @@ from theme import (
     DARK,
     GAP_MINUTES,
     GOOD,
-    SOFT,
 )
 
 
@@ -144,13 +143,6 @@ def label_y(order):
     )
 
 
-def few_opacity():
-    """A bar of a small genre ('few') is drawn lighter than the others ('normal')."""
-    return alt.Opacity(
-        "size:N", legend=None, scale=alt.Scale(domain=["normal", "few"], range=[1, 0.4])
-    )
-
-
 def number_bars(rows):
     """Horizontal bars with the number written at the end of each bar.
 
@@ -174,97 +166,6 @@ def number_bars(rows):
         x="value:Q", text="text:N"
     )
     return (bars + text).properties(height=48 * len(order))
-
-
-def game_count_bars(rows, tip_titles):
-    """Bars of games per genre. The games that are not out yet are a lighter part at the end.
-
-    rows: a list of (label, released, coming_soon, size, tips). `size` is 'few' for a small
-    genre, which is drawn lighter, and 'normal' for the others. The numbers show when you
-    hover a row (the texts in `tips`, one for each title in `tip_titles`). The top row is
-    drawn first. A legend on top says what the two colours are.
-    """
-    columns = ["label", "released", "coming_soon", "size", *tip_columns(tip_titles)]
-    df = pd.DataFrame([(*row[:4], *row[4]) for row in rows], columns=columns)
-    order = list(df["label"])
-    end = max(float((df["released"] + df["coming_soon"]).max()), 1.0) * 1.05
-    scale = alt.Scale(domain=[0, end])
-    y = label_y(order)
-    parts = df.melt(
-        id_vars=["label", "size"],
-        value_vars=["released", "coming_soon"],
-        var_name="part",
-        value_name="games",
-    )
-    parts["stack"] = parts["part"].map({"released": 0, "coming_soon": 1})
-    parts["part"] = parts["part"].map({"released": "Released", "coming_soon": "Coming soon"})
-    bars = (
-        alt.Chart(parts)
-        .mark_bar(size=28)
-        .encode(
-            y=y,
-            x=alt.X("games:Q", stack="zero", title=None, axis=None, scale=scale),
-            color=alt.Color(
-                "part:N",
-                legend=alt.Legend(orient="top", title=None, labelFontSize=18, symbolSize=300),
-                scale=alt.Scale(domain=["Released", "Coming soon"], range=[BLUE, SOFT]),
-            ),
-            opacity=few_opacity(),
-            order=alt.Order("stack:Q", sort="ascending"),
-        )
-    )
-    return (bars + hover_rows(df, y, scale, end, tip_titles)).properties(height=48 * len(order))
-
-
-def tip_columns(tip_titles):
-    """The data columns that hold the text of each line of a tooltip."""
-    return [f"tip_{i}" for i in range(len(tip_titles))]
-
-
-def hover_rows(df, y, scale, end, tip_titles):
-    """An invisible band over each row, so the whole row answers a hover with its tooltip.
-
-    A bar of 0 or a genre with no data has nothing to point at, so it gets the band too. Only
-    tooltips are used: they work in every Streamlit version, also in Snowflake.
-    """
-    hit = df.assign(hit_start=0.0, hit_end=float(end))
-    tooltip = [
-        alt.Tooltip(f"{column}:N", title=title)
-        for column, title in zip(tip_columns(tip_titles), tip_titles)
-    ]
-    return (
-        alt.Chart(hit)
-        .mark_bar(size=40, color="white", opacity=0.01)
-        .encode(
-            y=y,
-            x=alt.X("hit_start:Q", scale=scale, axis=None),
-            x2=alt.X2("hit_end"),
-            tooltip=tooltip,
-        )
-    )
-
-
-def value_bars(rows, color, tip_titles):
-    """Bars of one number per genre, in one colour. The numbers show when you hover.
-
-    rows: a list of (label, value, size, tips). A genre with no data has value 0 (an empty
-    bar), and its tips say 'no data'. `size` is 'few' for a small genre (drawn lighter).
-    `tips` are the texts of the tooltip, one for each title in `tip_titles`.
-    """
-    columns = ["label", "value", "size", *tip_columns(tip_titles)]
-    df = pd.DataFrame(
-        [(label, value, size, *tips) for label, value, size, tips in rows], columns=columns
-    )
-    order = list(df["label"])
-    end = max(float(df["value"].max()), 1.0) * 1.05
-    scale = alt.Scale(domain=[0, end])
-    y = label_y(order)
-    bars = (
-        alt.Chart(df)
-        .mark_bar(size=28, color=color)
-        .encode(y=y, x=alt.X("value:Q", title=None, axis=None, scale=scale), opacity=few_opacity())
-    )
-    return (bars + hover_rows(df, y, scale, end, tip_titles)).properties(height=48 * len(order))
 
 
 def sentiment_bar(pct_positive):

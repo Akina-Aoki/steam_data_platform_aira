@@ -212,7 +212,7 @@ def render_reviews(row):
         numbers.markdown(f"#### {count}")
 
 
-ZOOM = {"48 h": 48, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
+ZOOM = {"24 h": 24, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
 
 
 def zoom_window(df, load_id, hours):

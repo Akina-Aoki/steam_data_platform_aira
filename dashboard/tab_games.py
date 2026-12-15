@@ -1,7 +1,7 @@
 """The Games tab, the landing page (tickets B5 to B8).
 
-Top to bottom, like SteamDB's charts page: title and filters, the total players (cards and
-chart), the most played games, and one game under the table.
+Top to bottom, like SteamDB's charts page: title, the genre cards (they filter the whole
+page), the total players (cards and chart), the most played games, and one game under the table.
 """
 
 import pandas as pd
@@ -9,6 +9,7 @@ import streamlit as st
 
 import data
 import game_page
+import genre_cards
 import header
 import scroll
 from fmt import count_text, plain, price_text
@@ -55,12 +56,6 @@ def ranking_table(summary, rank_by="players_now"):
     columns["Counted at hour"] = text("now_hour")
     columns["Genres"] = ranked["genres_text"].fillna(NO_DATA)
     return pd.DataFrame(columns)
-
-
-def value_options(summary, column):
-    """Every value once, in alphabetical order. The column looks like 'Simulation, Strategy'."""
-    texts = summary[column].dropna()
-    return sorted({value.strip() for text in texts for value in text.split(",")})
 
 
 def filter_values(summary, column, chosen):
@@ -167,10 +162,9 @@ def render_game(conn, history, shown, appid, load_id):
 
 
 def render(conn, load_id):
-    # The hero: title, filters and the bullets. The CSS draws the moving scene behind it.
+    # The hero: title and the bullets. The CSS draws the moving scene behind it.
     with st.container(key="hero"):
-        title, genre_box, category_box = st.columns([5, 2, 2], vertical_alignment="center")
-        title.title(PAGE_TITLE, anchor=PAGE_ID)
+        st.title(PAGE_TITLE, anchor=PAGE_ID)
         with st.container(key="description"):
             st.markdown("\n".join(f"- {sentence}" for sentence in DESCRIPTION))
     header.stale_warning(load_id)
@@ -179,29 +173,13 @@ def render(conn, load_id):
     if history.empty:
         st.warning(f"No runs since {TRACKING_START:%Y-%m-%d}.")
         return
-    summary = data.with_categories(
-        data.player_summary(history, load_id), data.game_categories(conn)
-    )
+    summary = data.player_summary(history, load_id)
 
-    genres = genre_box.multiselect(
-        "Genre",
-        value_options(summary, "genres_text"),
-        placeholder="Filter by genre",
-        label_visibility="collapsed",
-        key="filter_genre",
-    )
-    categories = category_box.multiselect(
-        "Category",
-        value_options(summary, "categories_text"),
-        placeholder="Filter by category",
-        label_visibility="collapsed",
-        key="filter_category",
-    )
-    # Both filters together: a game must match both. Inside one filter, one match is enough.
-    shown = filter_values(summary, "genres_text", genres)
-    shown = filter_values(shown, "categories_text", categories)
+    # The picked genre card is the one filter of the page (None is all games).
+    genre = genre_cards.render(conn, load_id, len(data.games(conn, load_id)))
+    shown = summary if genre is None else filter_values(summary, "genres_text", [genre])
     if shown.empty:
-        st.info("No game matches these filters.")
+        st.info("No game matches this genre.")
         return
 
     render_total(history, shown, load_id)

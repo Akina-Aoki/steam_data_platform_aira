@@ -9,20 +9,18 @@ import connection
 import data
 import fmt
 import game_page
+import genre_cards
 import scroll
 import style
 import tab_games
-import tab_genres
 from theme import (
     ACCENT,
     BAD,
-    BLUE,
     DESCRIPTION,
     GOOD,
     HIGHEST_ALL,
     LAST_24H,
     PAGE_ID,
-    SOFT,
 )
 
 
@@ -103,21 +101,6 @@ def test_release_text_gives_the_year_the_store_text_or_no_data():
     assert fmt.release_text(None, "  ") == "no data"  # an empty text is no data too
 
 
-def test_review_columns_keep_the_count_next_to_the_percent():
-    df = pd.DataFrame(
-        {
-            "total_reviews": [3, None],
-            "pct_positive": [100.0, None],
-            "recent_total": [0, None],
-            "pct_positive_recent": [None, None],
-        }
-    )
-    cols = fmt.review_columns(df)
-    assert list(cols) == ["Reviews", "% positive", "Reviews, 30 days", "% positive, 30 days"]
-    assert list(cols["% positive"]) == ["100.0%", "no data"]
-    assert list(cols["% positive, 30 days"]) == ["no data", "no data"]
-
-    
 def test_a_run_older_than_two_hours_is_stale():
     run = "1796302825.2819839"  # started 2026-12-03 14:00:25, Stockholm
     late = pd.Timestamp("2026-12-03 16:30", tz="Europe/Stockholm")
@@ -227,11 +210,6 @@ def test_ranking_table_ranks_by_players_now_and_leaves_out_games_with_no_count()
     assert table.loc[table["Game"] == "A", "Genres"].iloc[0] == "no data"
 
 
-def test_value_options_lists_each_value_once_in_order():
-    summary = pd.DataFrame({"genres_text": ["Simulation, Strategy", None, "RPG, Strategy"]})
-    assert tab_games.value_options(summary, "genres_text") == ["RPG", "Simulation", "Strategy"]
-
-
 def test_filter_values_keeps_a_game_once_and_nothing_chosen_keeps_all():
     summary = pd.DataFrame(
         {"name": ["A", "B", "C"], "genres_text": ["Simulation, Strategy", "RPG", None]}
@@ -240,21 +218,6 @@ def test_filter_values_keeps_a_game_once_and_nothing_chosen_keeps_all():
     assert list(both["name"]) == ["A"]  # matches two chosen genres, still one row
     assert list(tab_games.filter_values(summary, "genres_text", ["RPG"])["name"]) == ["B"]
     assert list(tab_games.filter_values(summary, "genres_text", [])["name"]) == ["A", "B", "C"]
-
-
-def test_genre_and_category_filters_work_together_and_a_game_must_match_both():
-    summary = pd.DataFrame(
-        {
-            "name": ["A", "B", "C"],
-            "genres_text": ["Strategy", "Strategy", "RPG"],
-            "categories_text": ["Single-player, Co-op", "Single-player", "Co-op"],
-        }
-    )
-    strategy = tab_games.filter_values(summary, "genres_text", ["Strategy"])
-    both = tab_games.filter_values(strategy, "categories_text", ["Co-op"])
-    assert list(both["name"]) == ["A"]
-    only_coop = tab_games.filter_values(summary, "categories_text", ["Co-op"])
-    assert list(only_coop["name"]) == ["A", "C"]
 
 
 def test_ranking_table_can_rank_by_the_highest_and_keeps_missing_numbers_missing():
@@ -436,28 +399,6 @@ def test_the_newest_run_is_found_when_its_id_has_seven_decimals():
     assert len(game_page.zoom_window(df, load_id, 48)) == 1
 
 
-def test_game_categories_reads_every_game_and_lower_cases_the_columns():
-    conn = FakeConn(
-        pd.DataFrame({"STEAM_APPID": [1, 2], "CATEGORIES_TEXT": ["Single-player, Co-op", None]})
-    )
-    df = data.game_categories(conn)
-    sql, params, ttl = conn.calls[0]
-    assert "MART_GAME_PROFILE" in sql
-    assert params is None
-    assert ttl == data.TTL
-    assert list(df.columns) == ["steam_appid", "categories_text"]
-    assert df["categories_text"].isna().tolist() == [False, True]
-
-
-def test_with_categories_adds_the_text_and_keeps_a_game_that_has_none():
-    summary = pd.DataFrame({"steam_appid": [1, 2, 3], "name": ["A", "B", "C"]})
-    categories = pd.DataFrame({"steam_appid": [1, 2], "categories_text": ["Co-op", None]})
-    out = data.with_categories(summary, categories)
-    assert list(out["name"]) == ["A", "B", "C"]
-    assert out["categories_text"].iloc[0] == "Co-op"
-    assert out["categories_text"].iloc[1:].isna().all()
-
-
 def _history(rows):
     return pd.DataFrame(
         rows, columns=["steam_appid", "load_id", "player_count", "collected_hour_local"]
@@ -544,164 +485,11 @@ def test_number_bars_has_one_bar_and_one_number_per_row_in_the_given_order():
     assert spec["layer"][0]["encoding"]["y"]["sort"] == ["A", "B"]
 
 
-def test_game_count_bars_stack_released_and_coming_soon_with_a_legend_and_a_hover_band():
-    tips = ("Strategy · 65 games", "63 games", "2 games")
-    rows = [
-        ("Strategy", 63.0, 2.0, "normal", tips),
-        ("Racing", 1.0, 0.0, "few", ("Racing · 1 game", "1 game", "0 games")),
-    ]
-    spec = charts.game_count_bars(rows, ("Genre", "Released", "Coming soon")).to_dict()
-    bars, hover = spec["layer"]  # no text layer: the numbers are in the tooltip
-    assert bars["encoding"]["y"]["sort"] == ["Strategy", "Racing"]
-    assert bars["encoding"]["x"].get("axis") is None  # no axis, so no tick every 2 games
-    assert bars["encoding"]["opacity"]["scale"]["domain"] == ["normal", "few"]
-    assert bars["encoding"]["color"]["scale"]["range"] == [BLUE, SOFT]
-    assert bars["encoding"]["color"]["legend"]["orient"] == "top"
-    datasets = list(spec["datasets"].values())
-    parts = next(d for d in datasets if d and "part" in d[0])
-    assert len(parts) == 4  # two parts for each genre
-    band = next(d for d in datasets if d and "hit_end" in d[0])
-    assert band[1]["tip_2"] == "0 games"  # Racing can be hovered, it has no coming soon games
-    assert [t["title"] for t in hover["encoding"]["tooltip"]] == ["Genre", "Released", "Coming soon"]
-
 def test_games_text_says_one_game_and_keeps_a_real_zero():
     assert fmt.games_text(1) == "1 game"
     assert fmt.games_text(65) == "65 games"
     assert fmt.games_text(0) == "0 games"
     assert fmt.games_text(None) == "no data"
-
-
-def genres_frame():
-    """Four genres: a big one, a medium one with the best %, a small one with 100%, no data."""
-    return pd.DataFrame(
-        {
-            "genre": ["Strategy", "RPG", "Casual", "Racing"],
-            "game_count": [65, 25, 3, 1],
-            "coming_soon_games": [2, 0, 0, 0],
-            "pct_positive": [86.3, 90.0, 100.0, None],
-            "players_total": [68341, 12811, 2771, 0],
-        }
-    )
-
-
-def test_size_rows_split_coming_soon_and_put_the_counts_in_the_tooltip():
-    rows = tab_genres.size_rows(genres_frame())
-    few = " · few games, read with care"
-    assert rows[0] == (
-        "Strategy", 63.0, 2.0, "normal", ("Strategy · 65 games", "63 games", "2 games")
-    )
-    assert rows[1][3:] == ("normal", ("RPG · 25 games", "25 games", "0 games"))
-    assert rows[2] == ("Casual", 3.0, 0.0, "few", (f"Casual · 3 games{few}", "3 games", "0 games"))
-    assert rows[3][4][0] == f"Racing · 1 game{few}"  # a game, not a total
-
-def test_sort_genres_puts_small_genres_last_whatever_the_sort():
-    part = genres_frame()
-    assert list(tab_genres.sort_genres(part, "Games")["genre"]) == [
-        "Strategy", "RPG", "Casual", "Racing",
-    ]
-    # RPG has the best % among the big genres. Casual has 100% but is small, so it stays last.
-    by_pct = tab_genres.sort_genres(part, "% positive")
-    assert list(by_pct["genre"]) == ["RPG", "Strategy", "Casual", "Racing"]
-    # A real 0 is sorted as 0, and a missing value comes last of its group.
-    by_players = tab_genres.sort_genres(part, "Players now")
-    assert list(by_players["genre"]) == ["Strategy", "RPG", "Casual", "Racing"]
-
-
-def test_sort_genres_sorts_a_missing_value_last_inside_its_group_and_ties_by_name():
-    part = pd.DataFrame(
-        {
-            "genre": ["B", "A", "C"],
-            "game_count": [10, 10, 10],
-            "pct_positive": [None, 80.0, 80.0],
-            "players_total": [1, 1, 1],
-        }
-    )
-    by_pct = tab_genres.sort_genres(part, "% positive")
-    assert list(by_pct["genre"]) == ["A", "C", "B"]  # tie by name, the missing value last
-
-
-def test_genre_table_says_no_data_for_a_missing_value_and_keeps_a_real_zero():
-    part = pd.DataFrame(
-        {
-            "genre": ["Racing", "Massively Multiplayer"],
-            "game_count": [2, 1],
-            "coming_soon_games": [0, 0],
-            "total_reviews": [100, 0],
-            "pct_positive": [80.0, None],
-            "recent_total": [10, 0],
-            "pct_positive_recent": [70.0, None],
-            "games_with_player_data": [2, 0],
-            "avg_player_count": [0.0, None],
-        }
-    )
-    table = tab_genres.genre_table(part)
-    assert list(table["Genre"]) == ["Racing", "Massively Multiplayer"]
-    assert list(table["Average players"]) == ["0", "no data"]  # a real 0, then no data
-    assert list(table["% positive"]) == ["80.0%", "no data"]
-    assert list(table["Reviews"]) == ["100", "0"]
-
-
-def player_genres_frame():
-    """A big genre with one game that carries it, a small genre with a real 0, one with no data."""
-    return pd.DataFrame(
-        {
-            "genre": ["RPG", "Racing", "Massively Multiplayer"],
-            "game_count": [25, 1, 1],
-            "games_with_player_data": [24, 1, 0],
-            "avg_player_count": [534.0, 0.0, None],
-            "players_total": [12811.0, 0.0, None],
-        }
-    )
-
-
-def test_top_game_shares_count_a_game_once_in_each_genre_and_never_make_a_zero_share():
-    games = pd.DataFrame(
-        {
-            "name": ["A", "B", "C", "D", "E"],
-            "genres_text": ["RPG, Strategy", "RPG", "Strategy", "Racing", "Casual"],
-            "player_count": [900, 100, 100, 0, None],
-        }
-    )
-    part = pd.DataFrame({"genre": ["RPG", "Strategy", "Racing", "Casual", "Other"]})
-    shares = tab_genres.top_game_shares(games, part)
-    assert shares["RPG"] == 90.0 and shares["Strategy"] == 90.0  # A is in both genres
-    assert shares["Racing"] is None  # 0 players: no share, not 0%
-    assert shares["Casual"] is None  # no player count at all
-    assert shares["Other"] is None  # no game
-
-
-def test_average_rows_put_the_numbers_in_the_tooltip_and_no_data_is_not_0():
-    shares = {"RPG": 82.3, "Racing": None, "Massively Multiplayer": None}
-    rows = tab_genres.average_rows(player_genres_frame(), shares)
-    assert rows[0] == (
-        "RPG", 534.0, "normal", ("RPG · 25 games", "534", "82% of the genre's players")
-    )
-    few = " · few games, read with care"
-    assert rows[1] == (  # a real 0 stays 0, and a small genre shows no top game
-        "Racing", 0.0, "few", (f"Racing · 1 game{few}", "0", "not shown for few games")
-    )
-    assert rows[2] == (
-        "Massively Multiplayer",
-        0.0,
-        "few",
-        (f"Massively Multiplayer · 1 game{few}", "no data", "no data"),
-    )
-    # A big genre with 0 players has no share (never 0%).
-    big_zero = player_genres_frame().assign(game_count=[25, 10, 1])
-    assert tab_genres.average_rows(big_zero, {"Racing": None})[1][3][2] == "no players now"
-
-
-def test_players_now_rows_put_the_games_with_a_count_in_the_tooltip():
-    rows = tab_genres.players_now_rows(player_genres_frame())
-    few = " · few games, read with care"
-    assert rows[0] == ("RPG", 12811.0, "normal", ("RPG · 25 games", "12,811", "24 of 25 games"))
-    assert rows[1] == ("Racing", 0.0, "few", (f"Racing · 1 game{few}", "0", "1 of 1 game"))
-    assert rows[2] == (
-        "Massively Multiplayer",
-        0.0,
-        "few",
-        (f"Massively Multiplayer · 1 game{few}", "no data", "0 of 1 game"),
-    )
 
 
 def test_tooltip_texts_keep_the_count_next_to_the_percent_and_say_no_data():
@@ -713,31 +501,6 @@ def test_tooltip_texts_keep_the_count_next_to_the_percent_and_say_no_data():
     assert fmt.change_text(70.0, None) == "no data"
     assert fmt.genre_tip("RPG", 25, False) == "RPG · 25 games"
     assert fmt.genre_tip("Casual", 3, True) == "Casual · 3 games · few games, read with care"
-
-
-def test_good_to_know_has_four_short_lines_with_the_date_and_the_small_genre_rule():
-    lines = fmt.good_to_know(pd.Timestamp("2026-12-13"), 4)
-    assert len(lines) == 4
-    assert "2026-12-13" in lines[0]
-    assert "fewer than 4 games" in lines[2]
-    assert "sales" in lines[3]
-
-
-def test_value_bars_have_one_colour_no_text_and_a_hover_band_over_every_row():
-    rows = [("A", 534.0, "normal", ("t0", "t1")), ("B", 0.0, "few", ("u0", "u1"))]
-    spec = charts.value_bars(rows, BLUE, ("Genre", "Number")).to_dict()
-    bars, hover = spec["layer"]  # two layers: no text layer any more
-    end = 534.0 * 1.05
-    assert bars["mark"]["color"] == BLUE
-    assert bars["encoding"]["x"]["scale"]["domain"] == [0, end]
-    assert bars["encoding"]["y"]["sort"] == ["A", "B"]
-    assert bars["encoding"]["opacity"]["scale"]["domain"] == ["normal", "few"]
-    tooltip = hover["encoding"]["tooltip"]
-    assert [t["title"] for t in tooltip] == ["Genre", "Number"]
-    assert [t["field"] for t in tooltip] == ["tip_0", "tip_1"]
-    band = next(d for d in spec["datasets"].values() if "hit_end" in d[0])
-    assert len(band) == 2  # the empty bar of B can be hovered too
-    assert band[1]["tip_1"] == "u1" and band[0]["hit_end"] == end
 
 
 def test_blocks_filled_rounds_half_up_and_no_data_is_an_empty_bar():
@@ -773,7 +536,7 @@ def sheet_frame():
 
 
 def sheet_of(index, few=False):
-    return tab_genres.stat_sheet_html(next(sheet_frame().iloc[[index]].itertuples()), few)
+    return genre_cards.stat_sheet_html(next(sheet_frame().iloc[[index]].itertuples()), few)
 
 
 def test_stat_sheet_has_a_health_bar_and_the_count_for_both_periods_and_the_change():
@@ -812,30 +575,107 @@ def test_stat_sheet_escapes_a_genre_name_so_it_cannot_break_the_page():
     assert "&lt;b&gt;X&lt;/b&gt;" in html and "<b>" not in html
 
 
-def test_roster_buttons_have_a_key_a_label_with_the_game_count_and_the_small_ones_are_marked():
-    assert tab_genres.tile_key(3, False) == "genre_tile_3"
-    assert tab_genres.tile_key(9, True) == "genre_tile_few_9"
-    assert tab_genres.roster_label("Strategy", 65) == "Strategy \u00b7 65 games"
-    assert tab_genres.roster_label("Racing", 1) == "Racing \u00b7 1 game"
+def test_review_columns_keep_the_count_next_to_the_percent():
+    df = pd.DataFrame(
+        {
+            "total_reviews": [3, None],
+            "pct_positive": [100.0, None],
+            "recent_total": [0, None],
+            "pct_positive_recent": [None, None],
+        }
+    )
+    cols = fmt.review_columns(df)
+    assert list(cols) == ["Reviews", "% positive", "Reviews, 30 days", "% positive, 30 days"]
+    assert list(cols["% positive"]) == ["100.0%", "no data"]
+    assert list(cols["% positive, 30 days"]) == ["no data", "no data"]
 
 
-def test_the_open_genre_is_the_last_click_and_falls_back_to_the_first_genre(monkeypatch):
-    part = genres_frame()
-    monkeypatch.setattr(tab_genres.st, "session_state", {})
-    assert tab_genres.picked_genre(part) == "Strategy"  # nothing picked yet
-    tab_genres.pick_genre("RPG")
-    assert tab_genres.picked_genre(part) == "RPG"
-    tab_genres.pick_genre("Not in this run")
-    assert tab_genres.picked_genre(part) == "Strategy"  # a genre that is gone
+def test_genre_table_says_no_data_for_a_missing_value_and_keeps_a_real_zero():
+    part = pd.DataFrame(
+        {
+            "genre": ["Racing", "Massively Multiplayer"],
+            "game_count": [2, 1],
+            "coming_soon_games": [0, 0],
+            "total_reviews": [100, 0],
+            "pct_positive": [80.0, None],
+            "recent_total": [10, 0],
+            "pct_positive_recent": [70.0, None],
+            "games_with_player_data": [2, 0],
+            "avg_player_count": [0.0, None],
+        }
+    )
+    table = genre_cards.genre_table(part)
+    assert list(table["Genre"]) == ["Racing", "Massively Multiplayer"]
+    assert list(table["Average players"]) == ["0", "no data"]  # a real 0, then no data
+    assert list(table["% positive"]) == ["80.0%", "no data"]
+    assert list(table["Reviews"]) == ["100", "0"]
 
 
-def test_the_genre_boxes_have_the_arcade_frame_in_the_css():
+def roster_frame():
+    """Genres in a mixed order: small ones, a tie in size, and the biggest in the middle."""
+    return pd.DataFrame(
+        {
+            "genre": ["Racing", "Casual", "Strategy", "Adventure", "RPG"],
+            "game_count": [1, 3, 65, 3, 25],
+        }
+    )
+
+
+def test_order_genres_puts_the_biggest_first_small_genres_last_and_ties_by_name():
+    ordered = genre_cards.order_genres(roster_frame())
+    assert list(ordered["genre"]) == ["Strategy", "RPG", "Adventure", "Casual", "Racing"]
+    assert list(ordered.index) == [0, 1, 2, 3, 4]
+    # 3 games is small, 4 is not: a genre with 3 games never sits above one with 4 or more.
+    assert list(genre_cards.is_small(ordered)) == [False, False, True, True, True]
+
+
+def test_the_roster_starts_with_all_games_and_marks_the_small_genres():
+    items = genre_cards.roster_items(genre_cards.order_genres(roster_frame()), 81)
+    assert items[0] == ("All games", "All games \u00b7 81 games", False)
+    assert items[1] == ("Strategy", "Strategy \u00b7 65 games", False)
+    assert items[-1] == ("Racing", "Racing \u00b7 1 game", True)  # a game, not a total
+    assert [few for _, _, few in items] == [False, False, False, True, True, True]
+
+
+def test_roster_buttons_have_a_key_and_the_small_ones_are_marked():
+    assert genre_cards.tile_key(3, False) == "genre_tile_3"
+    assert genre_cards.tile_key(9, True) == "genre_tile_few_9"
+
+
+def test_the_open_card_is_the_last_click_and_all_games_is_the_start_and_the_fallback(monkeypatch):
+    part = roster_frame()
+    monkeypatch.setattr(genre_cards.st, "session_state", {})
+    assert genre_cards.picked_genre(part) == "All games"  # nothing picked yet: no filter
+    genre_cards.pick_genre("RPG")
+    assert genre_cards.picked_genre(part) == "RPG"
+    genre_cards.pick_genre("Not in this run")
+    assert genre_cards.picked_genre(part) == "All games"  # a genre that is gone
+    genre_cards.pick_genre("All games")
+    assert genre_cards.picked_genre(part) == "All games"
+
+
+def test_the_picked_genre_filters_the_games_and_all_games_keeps_every_game():
+    summary = pd.DataFrame(
+        {"name": ["A", "B", "C"], "genres_text": ["Simulation, Strategy", "RPG", None]}
+    )
+    shown = tab_games.filter_values(summary, "genres_text", ["Strategy"])
+    assert list(shown["name"]) == ["A"]  # a game with two genres shows under each of them
+    assert list(tab_games.filter_values(summary, "genres_text", [])["name"]) == ["A", "B", "C"]
+
+
+def test_the_chart_zoom_has_24_hours_7_days_and_since_the_tracking_started():
+    assert list(game_page.ZOOM)[:2] == ["24 h", "7 days"]
+    assert game_page.ZOOM["24 h"] == 24 and game_page.ZOOM["7 days"] == 7 * 24
+    assert game_page.ZOOM[list(game_page.ZOOM)[2]] is None  # all runs since 2026-12-13
+    assert "48 h" not in game_page.ZOOM
+
+
+def test_the_genre_box_has_the_arcade_frame_and_the_cards_and_the_sheet_have_a_look_in_the_css():
     css = style.css()
     assert "st-key-genre_box_" in css
-    assert ".st-key-genre_notes li" in css  # the "Good to know" lines
-    assert "st-key-genre_tile_" in css and "st-key-genre_tile_few_" in css  # the roster
-    assert ".sheet-blocks" in css and ".sheet-lower" in css and ".sheet-higher" in css  # the stat sheet
-    assert ".st-key-genre_sort label p" in css  # the "Sort by" choices
+    assert "st-key-genre_table_box" in css and "stExpander" in css  # the drawer
+    assert "st-key-genre_tile_" in css and "st-key-genre_tile_few_" in css  # the cards
+    assert ".sheet-blocks" in css and ".sheet-lower" in css and ".sheet-higher" in css  # the sheet
     assert "__DARK__" not in css  # every colour word was filled in
 
 

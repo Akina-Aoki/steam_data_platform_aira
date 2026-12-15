@@ -77,19 +77,6 @@ def blocks_filled(pct, blocks):
     return min(blocks, int(float(pct) / (100 / blocks) + 0.5))
 
 
-def good_to_know(tracking_start, small_below):
-    """The few lines at the bottom of the Genres page: what the numbers are and are not."""
-    return [
-        f"Players means players now (the newest run). The history starts on {tracking_start:%Y-%m-%d}.",
-        "A game with several genres counts in each of them, so genres overlap and never add up.",
-        (
-            f"A lighter bar is a genre with fewer than {small_below} games: it is noisy. "
-            "Early Access and Free To Play are Steam tags, not genres in the usual sense."
-        ),
-        "This shows reviews and players as they are. It does not show sales, and it does not show why.",
-    ]
-
-
 def avg_text(value):
     """An average of 0 is a real zero. A missing average is 'no data'."""
     return NO_DATA if pd.isna(value) else f"{float(value):,.0f}"

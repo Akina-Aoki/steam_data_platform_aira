@@ -1,4 +1,4 @@
-# Steam Data Platform
+# Paradox Performance
 
 A data pipeline and a dashboard for the 81 games that Paradox Interactive publishes on Steam. Every hour, Dagster starts a run that loads fresh Steam data into Snowflake with dlt, and then dbt builds the tables that the dashboard reads. The dashboard is a Streamlit app called Paradox Performance, and it runs inside Snowflake.
 
@@ -100,13 +100,13 @@ Run these from the repo folder, unless it says otherwise.
 
 ### Deploy the dashboard into Snowflake
 
-The Snowflake CLI is installed with `uv tool install snowflake-cli`, so `pyproject.toml` does not change. The login setup and every step are in [doc 20](docs/20_deploy_and_viewer_access.md). From the `dashboard` folder:
+The Snowflake CLI is installed with `uv tool install snowflake-cli`, so `pyproject.toml` does not change. From the `dashboard` folder:
 
 ```powershell
 snow streamlit deploy --replace --prune --connection paradox
 ```
 
-Checked on 2026-12-16: the first deploy made the app on the container runtime, and the app did not start. I switched it with `ALTER STREAMLIT ... SET RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'` (doc 20, step 6b), and then it ran. Uploading the files by hand in Snowsight works too ([doc 18](docs/18_dashboard.md)). Streamlit in Snowflake runs Streamlit 1.52.2, which is older than the version on my PC.
+Checked on 2026-12-16: the first deploy made the app on the container runtime, and the app did not start. I switched it with `ALTER STREAMLIT ... SET RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'` and then it ran. Uploading the files by hand in Snowsight works too ([doc 18](docs/18_dashboard.md)). Streamlit in Snowflake runs Streamlit 1.52.2, which is older than the version on my PC.
 
 
 ## Documentation
@@ -134,5 +134,4 @@ Each doc was written when I finished the step, so they follow the order I built 
 | [17 Dagster plan](docs/17_dagster_plan.md) | The Dagster job and schedule. The results of the first days (ticket O8) are in section 5.1. |
 | [18 Dashboard](docs/18_dashboard.md) | The Streamlit app, and how I checked every number against Snowflake. |
 | [19 End-of-day routine](docs/19_snowflake_end_routine.md) | How to stop spending Snowflake credits at the end of the day and keep Dagster running. |
-| [20 Deploy and viewer access](docs/20_deploy_and_viewer_access.md) | The deploy with the Snowflake CLI, and the plan for my teacher's viewer access (not run yet). |
 

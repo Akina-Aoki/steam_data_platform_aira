@@ -134,5 +134,5 @@ Each doc was written when I finished the step, so they follow the order I built 
 | [17 Dagster plan](docs/17_dagster_plan.md) | The Dagster job and schedule. The results of the first days (ticket O8) are in section 5.1. |
 | [18 Dashboard](docs/18_dashboard.md) | The Streamlit app, and how I checked every number against Snowflake. |
 | [19 End-of-day routine](docs/19_snowflake_end_routine.md) | How to stop spending Snowflake credits at the end of the day and keep Dagster running. |
-| [20 Deploy and viewer access](docs/20_deploy_and_viewer_access.md) | The deploy with the Snowflake CLI. The deploy with the Snowflake CLI, and the plan for my teacher's viewer access (not run yet). |
+| [20 Deploy and viewer access](docs/20_deploy_and_viewer_access.md) | The deploy with the Snowflake CLI, and the plan for my teacher's viewer access (not run yet). |
 

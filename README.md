@@ -17,10 +17,14 @@ This is a student project in data engineering. I wrote the docs as I went, so ev
 ## Architecture
 
 <p align="center">
-  <img src="assets/mermaid_readme.png" alt="Architecture: Steam endpoints, dlt ingestion, Snowflake with dbt layers, Dagster on the side and the Streamlit dashboard at the bottom" width="520">
+  <a href="assets/architecture.svg">
+    <img src="assets/architecture.svg" alt="Architecture: Steam endpoints, dlt ingestion, Snowflake with dbt layers, the Streamlit dashboard on the right and Dagster at the bottom" width="100%">
+  </a>
 </p>
 
-The picture reads from the top to the bottom. Steam is the source, dlt loads it into Snowflake, dbt shapes it, and the dashboard reads the marts at the end. Dagster is the box on the side, because it does not hold any data. It only starts the ingestion and then the dbt build, one after the other.
+The picture reads from the left to the right, and the moving dashes show the way the data goes. Steam is the source, dlt loads it into Snowflake, dbt shapes it, and the dashboard reads the marts at the end. Dagster is the pink box at the bottom, because it does not hold any data. It only starts the ingestion and then the dbt build, one after the other. A light moves through the boxes in the same order as a real run: schedule, ingestion, dbt, dashboard.
+
+Click the picture to open it at full size.
 
 ## Project folders
 
@@ -130,5 +134,5 @@ Each doc was written when I finished the step, so they follow the order I built 
 | [17 Dagster plan](docs/17_dagster_plan.md) | The Dagster job and schedule. The results of the first days (ticket O8) are in section 5.1. |
 | [18 Dashboard](docs/18_dashboard.md) | The Streamlit app, and how I checked every number against Snowflake. |
 | [19 End-of-day routine](docs/19_snowflake_end_routine.md) | How to stop spending Snowflake credits at the end of the day and keep Dagster running. |
-| [20 Deploy and viewer access](docs/20_deploy_and_viewer_access.md) | The deploy with the Snowflake CLI. The viewer access for my teacher is written down, but I dropped it. |
+| [20 Deploy and viewer access](docs/20_deploy_and_viewer_access.md) | The deploy with the Snowflake CLI. The deploy with the Snowflake CLI, and the plan for my teacher's viewer access (not run yet). |
 

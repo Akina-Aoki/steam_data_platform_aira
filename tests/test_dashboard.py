@@ -1,5 +1,6 @@
 """Tests for dashboard/data.py with a fake connection (ticket A2)."""
 
+import pathlib
 from datetime import timedelta
 
 import pandas as pd
@@ -811,3 +812,12 @@ def test_connection_keeps_the_query_values_in_the_cache_key():
     assert list(second["value"]) == [2]  # not the first result again
     assert list(again["value"]) == [1]
     assert len(raw.calls) == 2  # the same sql and values are asked once
+
+
+def test_every_dashboard_file_is_in_the_deploy_list():
+    """snowflake.yml lists the files the CLI uploads. A file missing there breaks the app in Snowflake."""
+    folder = pathlib.Path(__file__).resolve().parents[1] / "dashboard"
+    deploy = (folder / "snowflake.yml").read_text(encoding="utf-8")
+    listed = {line.strip()[2:] for line in deploy.splitlines() if line.strip().startswith("- ")}
+    on_disk = {path.name for path in folder.glob("*.py")} | {"environment.yml"}
+    assert on_disk == listed

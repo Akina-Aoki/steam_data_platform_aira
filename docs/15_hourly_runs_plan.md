@@ -2,6 +2,8 @@
 
 **Status:** Written on 2026-11-16, updated the same day, and again on 2026-11-20 and 2026-11-23. Section A (the one-fact model, including A4, the three old views dropped), step B2 and the hand-run test (B3 and B4) are done. Dagster (section C) was next, and C1 was done. Branch: `feat/one-fact-table`, merged into `main` with PR #18. **Update 2026-11-20:** the three marts are built and merged into `main` ([doc 16](16_dbt_marts.md)), so section D is done. **Update 2026-11-26:** Dagster (section C) is the next task again. Docker, Postgres and Airflow are not part of Stage 2, and the dashboard ends up inside Snowflake ([doc 17](17_dagster_plan.md)). **Update 2026-12-05:** Dagster (section C) is done, including C6. The schedule has run on my PC since 2026-12-03 14:00, and the first days are in [doc 17](17_dagster_plan.md), section 5.1. The dashboard (section E) is next. I dropped the chatbot, so the project stops at the Streamlit dashboards.
 
+**Update 2026-12-16:** the dashboard (section E) is built and runs inside Snowflake, uploaded by hand ([doc 18](18_dashboard.md)). The first days of Dagster (ticket O8) are in [doc 17](17_dagster_plan.md), section 5.1. The deploy with the Snowflake CLI works since 2026-12-16, and the viewer access for my teacher (S3) is dropped ([doc 20](20_deploy_and_viewer_access.md)). The architecture picture is in the [README](../README.md) and in doc 17, section 1.
+
 **For an agent reading this:** read sections 1 to 3 first, then work through section 4 one row at a time, in order. The Status column says where we are. Keep changes to the bare minimum (section 3 lists what must **not** change).
 
 **How to work with me (the user is a beginner data engineer and a student):**
@@ -110,7 +112,7 @@ All three marts are built and merged into `main`. The details are in [doc 16](16
 | # | What | Status |
 |---|---|---|
 | E1 | Time axis uses `snapshot_date` and `snapshot_hour_local`, or the timestamp `collected_at_utc` in Stockholm time. | Later |
-| E2 | Build the dashboard on my PC first, then deploy it inside Snowflake (Streamlit in Snowflake), owned by `STEAM_REPORTER`. Details in [doc 17](17_dagster_plan.md), section 6.2. | **In progress since 2026-12-05.** The first page opens on my PC. The Snowflake connection is next. The project ends with the dashboard (no chatbot, decided 2026-12-05). |
+| E2 | Build the dashboard on my PC first, then deploy it inside Snowflake (Streamlit in Snowflake), owned by `STEAM_REPORTER`. Details in [doc 17](17_dagster_plan.md), section 6.2. | **Built, 2026-12-16:** one Games page, uploaded by hand into Snowflake and working there (my word, 2026-12-15), checks in [doc 18](18_dashboard.md). **CLI deploy (S2) works since 2026-12-16** (app in `STEAM_DB.APP`, owner `STEAM_REPORTER`). The viewer access (S3) is dropped. See [doc 20](20_deploy_and_viewer_access.md). The project ends with the dashboard (no chatbot, decided 2026-12-05). |
 
 ## 5. Docs that must be updated
 
@@ -126,7 +128,7 @@ Only after the code step they describe is done. These docs say "once a day" or "
 | [13](13_conceptual_model.md) and [14](14_dbt_intermediate.md) | **Done 2026-11-16.** Both now describe the one fact, the 14 columns of `dim_game`, `snapshot_hour_local`, 10 runs and the hourly plan. Doc 14 has a new section for `fact_game_snapshot`, so its later sections moved from 5, 6, 7 to 6, 7, 8. The caption of the picture in doc 13 is updated and the png is the new version. **Updated again 2026-11-16** after the three hourly rounds: both docs now say 13 runs, and that two runs in one day were tested. **Updated again 2026-11-20** for the three marts. |
 | [16](16_dbt_marts.md) | **New 2026-11-19**, updated 2026-11-20 for all three marts: columns, tests, what was checked and the decisions. |
 | [01](01_infra_setup.md), [13](13_conceptual_model.md), [16](16_dbt_marts.md), [17](17_dagster_plan.md) | **Done 2026-11-26.** Dagster is Stage 2 (not "later" or "the cloud, maybe Azure"). No Docker, Postgres or Airflow. The dashboard ends up inside Snowflake. |
-| [15](15_hourly_runs_plan.md), [17](17_dagster_plan.md) | **Done 2026-12-05.** Dagster is built and has run since 2026-12-03 (section C above, and the first days in doc 17, section 5.1). The chatbot (RAG) is dropped, and doc 17 has no chatbot section any more. Still to update when they are done: the dashboard and the deploy. |
+| [15](15_hourly_runs_plan.md), [17](17_dagster_plan.md) | **Updated again 2026-12-16** for the dashboard in Snowflake (links to [doc 18](18_dashboard.md), [doc 19](19_snowflake_end_routine.md) and [doc 20](20_deploy_and_viewer_access.md)), and doc 17 has a new picture. The part about the deploy with the CLI is updated when S2 and S3 are done. **Done 2026-12-05.** Dagster is built and has run since 2026-12-03 (section C above, and the first days in doc 17, section 5.1). The chatbot (RAG) is dropped, and doc 17 has no chatbot section any more. Still to update when they are done: the dashboard and the deploy. |
 
 ## 6. Things to remember
 

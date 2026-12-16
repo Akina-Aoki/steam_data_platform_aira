@@ -1,0 +1,36 @@
+# Deploy of the Paradox Performance app with the Snowflake CLI (ticket S2).
+# Run from this folder:  snow streamlit deploy --replace --connection paradox
+#
+# The CLI login (account, user, role, key file) is NOT here. It lives in the CLI's
+# own config file, outside the repo. The database (STEAM_DB) and the schema (APP)
+# also come from that connection. See docs/20_deploy_and_viewer_access.md.
+#
+# The app gets a NEW name on purpose. The Snowflake docs do not say what --replace does
+# to an app made by hand in Snowsight, so the hand-made app "Paradox Performance"
+# is left alone as the fallback.
+#
+# artifacts is a list of the files that go to Snowflake. A new .py file in this folder
+# must be added here (a test in tests/test_dashboard.py checks it).
+definition_version: 2
+entities:
+  paradox_performance:
+    type: streamlit
+    identifier: PARADOX_PERFORMANCE_CLI
+    title: Paradox Performance
+    stage: PARADOX_CLI_STAGE
+    query_warehouse: STEAM_WH
+    main_file: streamlit_app.py
+    artifacts:
+      - streamlit_app.py
+      - charts.py
+      - connection.py
+      - data.py
+      - fmt.py
+      - game_page.py
+      - genre_cards.py
+      - header.py
+      - scroll.py
+      - style.py
+      - tab_games.py
+      - theme.py
+      - environment.yml

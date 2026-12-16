@@ -6,19 +6,17 @@
 
 **Update 2026-12-05:** the Dagster steps in section 4 are done, except the clean-up (step 9) and the last two checks (the PC awake and the Snowflake credits). I **dropped the chatbot (RAG)**: the project stops at the Streamlit dashboards. The dashboard is not built yet, the first page is being made. The phases and tickets of Stage 2 are in my planning notes (`scratch/`, not in git).
 
+**Update 2026-12-16:** the dashboard is done and **runs inside Snowflake** (I uploaded the files by hand in Snowsight on 2026-12-14, and the new Games page worked there on 2026-12-15). It is in [doc 18](18_dashboard.md): how it is built, and the SQL checks of its numbers. The results of the first days of Dagster (ticket O8) are in section 5.1 below. Dagster has run every hour since 2026-12-13 (my word) and stays on until the presentation on 2026-12-22. The end of day routine is [doc 19](19_snowflake_end_routine.md). The deploy with the Snowflake CLI (ticket S2) **works since 2026-12-16**: the app is in `STEAM_DB.APP` and `STEAM_REPORTER` owns it ([doc 20](20_deploy_and_viewer_access.md)). How my teacher sees the app (ticket S3) is dropped: a demo and screenshots, no Snowflake user.
+
 ## 1. The goal in plain words
 
 I want the pipeline to run **by itself, every hour, 24/7**, so the data keeps coming while I do other things. Then I want a **Streamlit dashboard** with numbers I have checked. That is where the project ends. I had thought about a chatbot (RAG) too, from my teacher's drawing and the AI ops lecture, and I dropped it on 2026-12-05.
 
-```mermaid
-flowchart LR
-    D[Dagster on my PC<br/>every hour] --> I[dlt: load Steam data]
-    I --> R[(Snowflake<br/>STEAM_RAW)]
-    D --> T[dbt build]
-    R --> T
-    T --> M[(Snowflake<br/>MARTS)]
-    M --> S[Streamlit app<br/>dashboard<br/>first on my PC, then in Snowflake]
-```
+<p align="center">
+  <img src="../assets/mermaid_readme.png" alt="Architecture: Steam endpoints, dlt ingestion, Snowflake with dbt layers, Dagster on the side and the Streamlit dashboard at the bottom" width="520">
+</p>
+
+The same picture is in the [README](../README.md). I made it from the Mermaid code of the repo and edited it in mermaid.ai, so it follows the files: Steam endpoints, the five dlt resources, `STEAM_RAW`, the dbt layers, `MARTS`, the Dagster job on the side and a small Streamlit part at the bottom. It has no Airflow, Postgres, Docker, DuckDB or chatbot. **Not checked:** I did not compare every box with Snowflake, and the Dagster "one run at a time" box comes from docs 15 and 17.
 
 **My teacher's drawing:** the pipeline and the marts are in Snowflake. The data frames, LanceDB and the RAG are in a second bracket, Azure. I dropped that part (no chatbot, 2026-12-05). Dagster runs on my PC, 24/7, every hour. I cannot tell from the drawing if the Streamlit app is inside the Azure bracket. The note above it says "dashboard + RAG", and I only build the dashboard. My PDF picture has the Streamlit app inside Snowflake, and I follow that: I build the app on my PC first and then deploy it inside Snowflake. I do not use Azure, Terraform or Docker (decided 2026-11-26). I tell my teacher about the dropped chatbot.
 
@@ -163,7 +161,7 @@ What I read in the Snowflake docs on 2026-11-26 (not tried yet):
 - The default way to run (the warehouse runtime) uses my existing warehouse. The container runtime needs a compute pool, and I do not need it.
 - Only users of my Snowflake account can open the app. How my teacher sees it is open.
 - The app folder must be self-contained: it cannot import my `steam_data_platform` package. So the app gets its own top-level folder, `dashboard/`.
-- **Not checked:** if Snowflake offers the Streamlit version I use on my PC (1.66 or newer in `pyproject.toml`).
+- **Not checked:** if Snowflake offers the Streamlit version I use on my PC (1.66 or newer in `pyproject.toml`). **Checked on 2026-12-14 (ticket A8):** it does not. The warehouse runtime has Streamlit 1.52.2 at most, so `dashboard/environment.yml` pins `streamlit=1.52.2`, and the app showed 1.52.2 in Snowflake. The schema `STEAM_DB.APP` and the rights of `STEAM_REPORTER` are in `snowflake_setup/07_streamlit_setup.sql`. The app first ran from a hand upload. The CLI deploy worked on 2026-12-16 ([doc 20](20_deploy_and_viewer_access.md)). My teacher's access (S3) is dropped: a demo and screenshots.
 
 The options I looked at:
 

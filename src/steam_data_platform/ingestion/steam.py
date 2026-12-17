@@ -260,6 +260,10 @@ def build_game_row(data: dict, collected_at: datetime) -> dict:
     We keep only the fields we need. Prices stay as Steam sends them: whole
     numbers in cents (969 = 9.69 EUR). Free and unreleased games have no price,
     so the price fields can be None.
+
+    The two picture links (`header_image`, `capsule_image`) are kept as Steam sends
+    them, with the `?t=...` part. We store the link, not the picture. A missing or
+    empty link is None, never an empty text.
     """
     # `.get(key, default)` gives the default if the key is missing, so a missing
     # field does not crash the code.
@@ -276,6 +280,10 @@ def build_game_row(data: dict, collected_at: datetime) -> dict:
         "required_age": data.get("required_age"),
         "short_description": data.get("short_description"),
         "website": data.get("website"),
+        # Picture links (Stage 3): the big header (460x215) for the game page and the
+        # small capsule (231x87) for the ranking table. `or None` turns "" into None.
+        "header_image": data.get("header_image") or None,
+        "capsule_image": data.get("capsule_image") or None,
         "release_date_text": release.get("date"),  # plain text, e.g. "18 Apr, 2011"
         "coming_soon": release.get("coming_soon"),
         "price_currency": price.get("currency"),

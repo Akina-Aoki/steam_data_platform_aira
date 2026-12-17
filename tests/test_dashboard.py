@@ -17,10 +17,12 @@ import tab_games
 from theme import (
     ACCENT,
     BAD,
+    COVER,
     DESCRIPTION,
     GOOD,
     HIGHEST_ALL,
     LAST_24H,
+    NO_PICTURE,
     PAGE_ID,
 )
 
@@ -288,6 +290,79 @@ def test_ranking_table_can_rank_by_the_highest_and_keeps_missing_numbers_missing
     assert "Highest in window" not in table.columns
 
 
+def picture_summary():
+    """Three games with their picture links, as data.with_images() gives them."""
+    return pd.DataFrame(
+        {
+            "steam_appid": [11, 22, 33],
+            "name": ["A", "B", "C"],
+            "genres_text": ["X", "Y", "Z"],
+            "players_now": [10, 300, 50],
+            "high_24h": [20, 300, 60],
+            "high_since": [30, 400, 70],
+            "now_hour": [8, 8, 8],
+            "header_image_url": ["https://x/a-h.jpg", "https://x/b-h.jpg", None],
+            "capsule_image_url": ["https://x/a-c.jpg", "https://x/b-c.jpg", None],
+        },
+        index=[5, 6, 7],
+    )
+
+
+def test_ranking_table_shows_the_capsule_of_each_game_right_after_the_rank():
+    table = tab_games.ranking_table(picture_summary())
+    assert list(table.columns)[:3] == ["Rank", COVER, "Game"]
+    assert list(table["Game"]) == ["B", "C", "A"]  # ranked by players now
+    # The picture stays on the row of its game, whatever the order.
+    assert table.loc[table["Game"] == "A", COVER].iloc[0] == "https://x/a-c.jpg"
+    assert table.loc[table["Game"] == "B", COVER].iloc[0] == "https://x/b-c.jpg"
+
+
+def test_ranking_table_gives_a_game_with_no_link_a_transparent_picture_never_none():
+    table = tab_games.ranking_table(picture_summary())
+    cover = table.loc[table["Game"] == "C", COVER].iloc[0]
+    assert cover == NO_PICTURE
+    assert cover is not None
+    assert NO_PICTURE.startswith("data:image/png;base64,")
+    assert not table[COVER].isna().any()
+
+
+def test_ranking_table_without_picture_links_has_no_cover_column():
+    summary = picture_summary().drop(columns=["header_image_url", "capsule_image_url"])
+    table = tab_games.ranking_table(summary)
+    assert COVER not in table.columns
+    assert list(table["Game"]) == ["B", "C", "A"]
+
+
+def test_ranking_table_keeps_the_index_so_a_row_click_finds_the_right_game():
+    summary = picture_summary()
+    table = tab_games.ranking_table(summary)
+    # The first row of the table is game B. Its index points back to B in `summary`.
+    assert summary.loc[table.index[0], "steam_appid"] == 22
+    assert summary.loc[table.index[2], "steam_appid"] == 11
+
+
+def test_picture_html_is_an_img_with_the_link_and_the_game_name_as_alt_text():
+    html_text = game_page.picture_html("https://x/h.jpg?t=1", "Stellaris")
+    assert html_text.startswith("<img ")
+    assert "src='https://x/h.jpg?t=1'" in html_text
+    assert "alt='Stellaris'" in html_text
+    assert "width:100%" in html_text  # it fills the column it is in
+    assert "object-fit:cover" in html_text  # the picture fills its box, no blank around it
+
+
+def test_picture_html_is_empty_when_there_is_no_usable_link():
+    for missing in (None, float("nan"), "", "   ", "http://x/not-https.jpg", "javascript:alert(1)"):
+        assert game_page.picture_html(missing, "Stellaris") == ""
+
+
+def test_picture_html_escapes_the_link_and_the_name_so_they_cannot_break_the_page():
+    html_text = game_page.picture_html("https://x/a'b.jpg?x=1&y=2", "<b>Evil</b> & 'Co'")
+    assert "a&#x27;b.jpg" in html_text  # the quote cannot close the src
+    assert "&amp;y=2" in html_text
+    assert "<b>" not in html_text
+    assert "alt='&lt;b&gt;Evil&lt;/b&gt; &amp; &#x27;Co&#x27;'" in html_text
+
+
 def test_game_row_joins_the_player_numbers_and_the_review_numbers_of_one_game():
     summary = pd.DataFrame(
         {"steam_appid": [1, 2], "name": ["A", "B"], "players_now": [10, 20], "high_24h": [30, 40]}
@@ -328,6 +403,77 @@ def test_game_profile_asks_with_a_bind_value():
     assert params == [281990]
     assert "281990" not in sql
     assert list(df.columns) == ["steam_appid", "website"]
+
+
+def test_game_images_reads_only_the_profile_mart_and_has_nothing_to_bind():
+    conn = FakeConn(
+        pd.DataFrame(
+            {"STEAM_APPID": [1], "HEADER_IMAGE_URL": ["https://a/h.jpg"], "CAPSULE_IMAGE_URL": [None]}
+        )
+    )
+    df = data.game_images(conn)
+    sql, params, ttl = conn.calls[0]
+    assert "MART_GAME_PROFILE" in sql
+    assert "MART_GAME_DETAIL" not in sql  # one row per game, not one per run
+    assert params is None
+    assert ttl == data.TTL
+    assert list(df.columns) == ["steam_appid", "header_image_url", "capsule_image_url"]
+
+
+def test_with_images_keeps_every_game_in_the_same_order_and_adds_the_links():
+    summary = pd.DataFrame({"steam_appid": [3, 1, 2], "name": ["C", "A", "B"]}, index=[7, 8, 9])
+    images = pd.DataFrame(
+        {
+            "steam_appid": [1, 2],
+            "header_image_url": ["https://x/1-h.jpg", "https://x/2-h.jpg"],
+            "capsule_image_url": ["https://x/1-c.jpg", "https://x/2-c.jpg"],
+        }
+    )
+    out = data.with_images(summary, images)
+    assert list(out["name"]) == ["C", "A", "B"]  # same order, same number of rows
+    assert list(out.index) == [7, 8, 9]  # the index is kept, a row click still finds its game
+    assert out.loc[8, "capsule_image_url"] == "https://x/1-c.jpg"
+    assert out.loc[9, "header_image_url"] == "https://x/2-h.jpg"
+    assert out.loc[7, "header_image_url"] is None  # game 3 has no row in images
+
+
+def test_with_images_turns_a_missing_or_empty_link_into_none_never_text():
+    summary = pd.DataFrame({"steam_appid": [1, 2, 3]})
+    images = pd.DataFrame(
+        {
+            "steam_appid": [1, 2, 3],
+            "header_image_url": [None, "", float("nan")],
+            "capsule_image_url": ["https://x/c.jpg", None, "  "],
+        }
+    )
+    out = data.with_images(summary, images)
+    assert all(link is None for link in out["header_image_url"])
+    assert list(out["capsule_image_url"]) == ["https://x/c.jpg", None, None]
+    assert out["header_image_url"].dtype == object  # real None values, not NaN and not "None"
+
+
+def test_with_images_does_not_multiply_a_game_that_has_two_image_rows():
+    summary = pd.DataFrame({"steam_appid": [1, 2]})
+    images = pd.DataFrame(
+        {
+            "steam_appid": [1, 1, 2],
+            "header_image_url": ["https://x/a.jpg", "https://x/b.jpg", None],
+            "capsule_image_url": [None, None, None],
+        }
+    )
+    out = data.with_images(summary, images)
+    assert len(out) == 2
+    assert list(out["steam_appid"]) == [1, 2]
+
+
+def test_with_images_can_run_twice_without_duplicate_columns():
+    summary = pd.DataFrame({"steam_appid": [1]})
+    images = pd.DataFrame(
+        {"steam_appid": [1], "header_image_url": ["https://x/h.jpg"], "capsule_image_url": [None]}
+    )
+    once = data.with_images(summary, images)
+    twice = data.with_images(once, images)
+    assert list(twice.columns) == ["steam_appid", "header_image_url", "capsule_image_url"]
 
 
 def test_about_lists_values_as_pills_and_says_no_data_for_what_is_missing():

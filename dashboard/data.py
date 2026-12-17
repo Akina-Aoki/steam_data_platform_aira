@@ -95,6 +95,50 @@ def game_profile(conn, steam_appid):
     return _query(conn, sql, [int(steam_appid)])
 
 
+IMAGE_COLUMNS = ["header_image_url", "capsule_image_url"]  # big picture, small picture
+
+
+def game_images(conn):
+    """The two picture links of every game (one row per game, 81 rows), from mart_game_profile.
+
+    The header (460x215) is for the game page, the capsule (231x87) for the ranking table.
+    A game with no link has NULL. The query has no value to bind, so there is no `?`.
+    """
+    sql = f"""
+        select steam_appid, header_image_url, capsule_image_url
+        from {MARTS}.MART_GAME_PROFILE
+        order by steam_appid
+    """
+    return _query(conn, sql)
+
+
+def _link_or_none(value):
+    """A picture link as text. NULL, NaN and an empty text are all None (no picture)."""
+    if pd.isna(value) or not str(value).strip():
+        return None
+    return str(value)
+
+
+def with_images(summary, images):
+    """Add the two picture links to a table with one row per game (by steam_appid).
+
+    Every game of `summary` is kept, in the same order and with the same index, so a row
+    click still finds its game. A game with no link gets None, never an empty text and
+    never the text "None". `images` comes from game_images().
+    """
+    links = images[["steam_appid", *IMAGE_COLUMNS]].drop_duplicates("steam_appid")
+    base = summary.drop(columns=[c for c in IMAGE_COLUMNS if c in summary.columns])
+    out = base.merge(links, on="steam_appid", how="left")
+    out.index = summary.index  # a left merge keeps the row order, but resets the index
+    for column in IMAGE_COLUMNS:
+        # A list and dtype=object, so pandas keeps real None values (it could turn an
+        # all-None column into NaN).
+        out[column] = pd.Series(
+            [_link_or_none(value) for value in out[column]], index=out.index, dtype=object
+        )
+    return out
+
+
 def run_started(load_id):
     """A load_id is Unix seconds: the start of the run, in Stockholm time."""
     stamp = pd.Timestamp(float(load_id), unit="s", tz="UTC")

@@ -16,6 +16,7 @@ from fmt import count_text, plain, price_text
 from theme import (
     COVER,
     DESCRIPTION,
+    GAME_COLUMNS,
     HIGHEST_ALL,
     IMAGE_ROW_HEIGHT,
     LAST_24H,
@@ -159,23 +160,36 @@ def pick_game(shown, table, event):
 
 
 def render_game(conn, history, shown, appid, load_id):
-    """One game in a box: name, players, reviews, About (with the price)."""
+    """One game in a box: name, then the picture with About (the price too) beside it, then
+    players and reviews."""
     row = game_row(shown, data.games(conn, load_id), appid)
     profile = data.game_profile(conn, appid)
-    with st.container(key="game_box"):
-        st.title(plain(row["name"]), anchor=GAME_ANCHOR)
-        if bool(row["coming_soon"]):
-            st.caption("Not released yet.")
-        # The picture link is already in the row (it came with the table, no second query).
-        game_page.render_picture(row.get("header_image_url"), row["name"])
-        game_page.render_players_panel(row, history, appid, load_id, key="zoom_game")
-        game_page.render_reviews(row)
+
+    def about():
         game_page.render_about(
             profile.iloc[0] if not profile.empty else None,
             row["genres_text"],
             appid,
             price_text(row["price_final"], row["is_free"]),
         )
+
+    with st.container(key="game_box"):
+        st.title(plain(row["name"]), anchor=GAME_ANCHOR)
+        if bool(row["coming_soon"]):
+            st.caption("Not released yet.")
+        # The picture link is already in the row (it came with the table, no second query).
+        link = row.get("header_image_url")
+        if game_page.picture_html(link, row["name"]):
+            # The picture on the left (60%) and About on the right (40%), side by side.
+            picture_column, about_column = st.columns(GAME_COLUMNS, gap="medium")
+            with picture_column:
+                game_page.render_picture(link, row["name"])
+            with about_column:
+                about()
+        else:
+            about()  # a game with no picture: About alone, with no empty column beside it
+        game_page.render_players_panel(row, history, appid, load_id, key="zoom_game")
+        game_page.render_reviews(row)
     # Scroll to the game once, when it is a new pick (not again on every rerun).
     if st.session_state.get("scrolled_to") != appid:
         st.session_state["scrolled_to"] = appid

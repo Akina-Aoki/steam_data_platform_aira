@@ -221,11 +221,11 @@ __CARD_COLORS__
 .sheet-higher { color: __GOOD__; border-color: __GOOD__; }
 .sheet-same, .sheet-none { color: __DARK__; border-color: __DARK__; }
 
-/* The description of the game: big enough for a presentation */
-.st-key-about_text p { font-size: 1.4rem; line-height: 1.6; }
+/* The description of the game: it sits beside the picture now, so a little smaller */
+.st-key-about_text p { font-size: 1.1rem; line-height: 1.5; }
 
-/* The Steam store page and Website buttons: bigger, bold, arcade keys */
-[data-testid="stLinkButton"] a { font-size: 1.15rem; font-weight: 700; padding: 0.7rem 1rem;
+/* The Steam store page and Website buttons: bold arcade keys, sized for the narrow column */
+[data-testid="stLinkButton"] a { font-size: 1rem; font-weight: 700; padding: 0.5rem 0.8rem;
     border: 3px solid __DARK__; border-bottom-width: 7px; border-radius: 14px;
     transition: transform 0.1s; }
 [data-testid="stLinkButton"] a:hover { transform: translateY(-3px); }

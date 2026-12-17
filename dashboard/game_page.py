@@ -19,8 +19,6 @@ from theme import (
     HIGHEST_ALL,
     LAST_24H,
     NO_DATA,
-    PICTURE_MIN_WIDTH,
-    PICTURE_WIDTH_PERCENT,
     SAND,
     STORE_URL,
     TRACKING_START,
@@ -66,15 +64,13 @@ def picture_html(link, name):
 
     A missing link (None, NaN, an empty text) or a link that is not https gives "", so the page
     shows no picture and no empty space. The link and the name are escaped, so neither can
-    break the page. The picture takes PICTURE_WIDTH_PERCENT of the box (but never less than
-    PICTURE_MIN_WIDTH pixels, or the whole box when that is narrower) and keeps its shape.
+    break the page. The picture fills the width of the column it is in and keeps its shape.
     """
     if pd.isna(link) or not str(link).strip().startswith("https://"):
         return ""
     return (
         f"<img src='{safe(str(link).strip())}' alt='{safe(name)}' "
-        f"style='display:block;width:{PICTURE_WIDTH_PERCENT}%;"
-        f"min-width:min({PICTURE_MIN_WIDTH}px,100%);height:auto;"
+        f"style='display:block;width:100%;height:auto;"
         # object-fit:cover makes the picture fill its whole box. Without it the page's
         # CSS drew the picture at its natural size in the middle, with blank space around.
         f"object-fit:cover;"
@@ -92,10 +88,13 @@ def render_picture(link, name):
 def tile_html(label, value, color):
     """A fact tile: a small label over a big value, on a light panel."""
     return (
-        f"<div style='background:{SAND}66;border-radius:14px;padding:0.7rem 1.1rem;'>"
-        f"<div style='font-size:0.95rem;font-weight:700;letter-spacing:0.08em;"
+        # margin-bottom keeps the buttons under the tiles from touching them (Streamlit pulls
+        # an HTML block up by about one line, so without it the gap is only a few pixels).
+        f"<div style='background:{SAND}66;border-radius:14px;padding:0.5rem 0.8rem;"
+        f"margin-bottom:1.1rem;'>"
+        f"<div style='font-size:0.8rem;font-weight:700;letter-spacing:0.08em;"
         f"text-transform:uppercase;color:{DARK};'>{safe(label)}</div>"
-        f"<div style='font-size:2.2rem;font-weight:800;line-height:1.2;color:{color};'>"
+        f"<div style='font-size:1.6rem;font-weight:800;line-height:1.2;color:{color};'>"
         f"{safe(value)}</div></div>"
     )
 
@@ -103,15 +102,15 @@ def tile_html(label, value, color):
 def pills_html(label, values, background, color):
     """A label and the values as round pills. No values says 'no data'."""
     head = (
-        f"<div style='font-size:1.15rem;font-weight:700;color:{DARK};"
-        f"margin:1rem 0 0.35rem 0;'>{safe(label)}</div>"
+        f"<div style='font-size:1rem;font-weight:700;color:{DARK};"
+        f"margin:0.2rem 0 0.3rem 0;'>{safe(label)}</div>"
     )
     if not values:
-        return head + f"<div style='font-size:1.1rem;color:{DARK};'>{NO_DATA}</div>"
+        return head + f"<div style='font-size:1rem;color:{DARK};'>{NO_DATA}</div>"
     pills = "".join(
         f"<span class='pill' style='display:inline-block;background:{background};color:{color};"
-        f"font-size:1.05rem;font-weight:600;padding:0.25rem 0.8rem;border-radius:999px;"
-        f"margin:0 0.4rem 0.4rem 0;'>{safe(value)}</span>"
+        f"font-size:0.9rem;font-weight:600;padding:0.2rem 0.65rem;border-radius:999px;"
+        f"margin:0 0.35rem 0.35rem 0;'>{safe(value)}</span>"
         for value in values
     )
     return head + pills
@@ -120,22 +119,22 @@ def pills_html(label, values, background, color):
 def render_about(profile, genres_text, appid, price):
     """The About block. `profile` is one row of mart_game_profile, or None if the game has none.
 
-    The description is big (it is read from a distance). Price, Released and App ID are
-    tiles, the genres and categories are pills, and the two buttons open Steam and the
-    game's website.
+    It sits in a narrow column, to the right of the game's picture, so it is built from top to
+    bottom: the description, then Price, Released and App ID as three small tiles, then the
+    two buttons (Steam and the game's website, right under the tiles so they are not pushed
+    down by the long lists), then the genres and the categories as pills.
     """
     profile = {} if profile is None else profile
     st.subheader("About this game")
     with st.container(key="about_text"):
         st.write(plain(profile.get("short_description")))
     # Released is wider than the others: 'To be announced' must fit on one or two lines.
-    price_tile, released_tile, id_tile, store, site = st.columns(
-        [1, 1.4, 1, 1.2, 1], vertical_alignment="center"
-    )
+    price_tile, released_tile, id_tile = st.columns([1, 1.3, 1])
     (_, price_value), (_, released_value), (_, id_value) = fact_tiles(price, appid, profile)
     price_tile.markdown(tile_html("Price", price_value, ACCENT), unsafe_allow_html=True)
     released_tile.markdown(tile_html("Released", released_value, DARK), unsafe_allow_html=True)
     id_tile.markdown(tile_html("App ID", id_value, DARK), unsafe_allow_html=True)
+    store, site = st.columns(2)
     store.link_button(
         "Steam store page",
         store_url(appid),

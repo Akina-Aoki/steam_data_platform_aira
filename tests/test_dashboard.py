@@ -346,8 +346,7 @@ def test_picture_html_is_an_img_with_the_link_and_the_game_name_as_alt_text():
     assert html_text.startswith("<img ")
     assert "src='https://x/h.jpg?t=1'" in html_text
     assert "alt='Stellaris'" in html_text
-    assert "width:60%" in html_text  # more than half of the game box
-    assert "min-width:min(460px,100%)" in html_text  # never smaller than the real picture
+    assert "width:100%" in html_text  # it fills the column it is in
     assert "object-fit:cover" in html_text  # the picture fills its box, no blank around it
 
 

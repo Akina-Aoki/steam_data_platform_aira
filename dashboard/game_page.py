@@ -155,25 +155,39 @@ def render_about(profile, genres_text, appid, price):
 CARD_KEYS = ["kpi_now", "kpi_high", "kpi_low"]  # the CSS in style.py colours these
 
 
-def period_cards(summary, period):
-    """Label, value and a hover text of the three cards for the chosen period.
+def when_text(seconds):
+    """'at 16 Dec 21:00' for a run (Unix seconds), or '' when there is no such run."""
+    return "" if pd.isna(seconds) else f"at {run_label(seconds)}"
 
-    `summary` comes from data.period_summary(), `period` is a key of ZOOM. Players now is the
-    newest sample whatever the period; the other two are the highest and the lowest of our
-    hourly samples inside the period. A missing count is 'no data'.
+
+def period_cards(summary, period):
+    """Label, value, a hover text and a 'when' line of the three cards for the chosen period.
+
+    `summary` comes from data.period_summary(), `period` is a key of ZOOM or CUSTOM. Players
+    now is the newest sample whatever the period; the other two are the highest and the
+    lowest of our hourly samples inside the period. A missing count is 'no data'. The 'when'
+    line says which run the number comes from (Stockholm time), so it can be found on the
+    chart.
     """
     text = PERIOD_TEXT[period]
     return [
-        ("Players now", count_text(summary["players_now"]), "The newest hourly sample."),
+        (
+            "Players now",
+            count_text(summary["players_now"]),
+            "The newest hourly sample.",
+            when_text(summary["now_at"]),
+        ),
         (
             f"Highest, {text}",
             count_text(summary["high"]),
             "The highest of our hourly samples in this period. It is not Steam's all-time peak.",
+            when_text(summary["high_at"]),
         ),
         (
             f"Lowest, {text}",
             count_text(summary["low"]),
             "The lowest of our hourly samples in this period.",
+            when_text(summary["low_at"]),
         ),
     ]
 
@@ -182,12 +196,14 @@ def render_players(summary, period):
     """Three number cards (the total players at the top of the page).
 
     Each card is a container with a key, so the CSS can give it a colour (the colours of
-    the player bars of a game). Without the CSS they are plain number cards.
+    the player bars of a game). Without the CSS they are plain number cards. Under the value
+    a small line says when it happened (a no-break space keeps the three cards equally high).
     """
     cards = period_cards(summary, period)
-    for column, key, (label, value, hover) in zip(st.columns(3), CARD_KEYS, cards):
+    for column, key, (label, value, hover, when) in zip(st.columns(3), CARD_KEYS, cards):
         with column.container(key=key):
             st.metric(label, value, help=hover)
+            st.caption(when or "\u00a0")
 
 
 def player_bars(row):
@@ -259,6 +275,9 @@ PERIOD_TEXT = {
     "7 days": "last 7 days",
     MAX_PERIOD: f"since {TRACKING_START:%d %b}",
 }
+# The fourth button of the total: a range of two times chosen on a slider (ticket F4).
+CUSTOM = "Custom"
+PERIOD_TEXT[CUSTOM] = "custom range"
 
 
 def zoom_window(df, load_id, hours):
@@ -271,12 +290,71 @@ def zoom_window(df, load_id, hours):
     return df[keep]
 
 
-def pick_period(key):
-    """The period buttons. Returns the picked name (a key of ZOOM).
+def pick_period(key, custom=False):
+    """The period buttons. Returns the picked name (a key of ZOOM, or CUSTOM).
 
     `key` is needed because the page has two sets of them (the total and one game).
+    `custom` adds the fourth button, Custom (only the total has it).
     """
-    return st.radio("Zoom", list(ZOOM), horizontal=True, key=key, label_visibility="collapsed")
+    names = list(ZOOM) + ([CUSTOM] if custom else [])
+    return st.radio("Zoom", names, horizontal=True, key=key, label_visibility="collapsed")
+
+
+def run_label(seconds):
+    """'15 Dec 08:00': a run (Unix seconds) as Stockholm time, for the slider and its caption."""
+    return data.run_started(seconds).strftime("%d %b %H:%M")
+
+
+def run_options(df, load_id):
+    """The runs of the series up to now, oldest first, as Unix seconds. The slider steps
+    through these, so a chosen time is always a real run (no time zone arithmetic)."""
+    seconds = data.run_seconds(df["load_id"])
+    now = data.now_seconds(load_id)
+    return sorted({float(value) for value in seconds[seconds <= now]})
+
+
+def default_range(runs, load_id):
+    """The range the slider starts on: the last 24 hours (or all runs if there are fewer)."""
+    now = data.now_seconds(load_id)
+    start = next((run for run in runs if run > now - 24 * 3600), runs[0])
+    return start, runs[-1]
+
+
+def range_window(df, start, end):
+    """The runs from `start` to `end` (Unix seconds), both included."""
+    seconds = data.run_seconds(df["load_id"])
+    return df[(seconds >= start) & (seconds <= end)]
+
+
+def custom_window(df, load_id):
+    """The slider for a custom range, and the runs inside it.
+
+    Two handles on the runs of the series, one step per run. Fewer than two different runs
+    gives an empty window and a plain sentence, never an error.
+    """
+    runs = run_options(df, load_id)
+    if len(runs) < 2:
+        st.caption("Not enough runs for a custom range yet.")
+        return df.iloc[0:0]
+    start, end = st.select_slider(
+        "Custom range",
+        options=runs,
+        value=default_range(runs, load_id),
+        format_func=run_label,
+        label_visibility="collapsed",
+    )
+    if start == end:
+        st.caption("Drag the two handles apart to choose a longer period.")
+        return df.iloc[0:0]
+    st.caption(f"From {run_label(start)} to {run_label(end)} (Stockholm time).")
+    return range_window(df, start, end)
+
+
+def period_window(df, load_id, period):
+    """The runs of the picked period: a button of ZOOM, or the custom range."""
+    if period == CUSTOM:
+        return custom_window(df, load_id)
+    return zoom_window(df, load_id, ZOOM[period])
 
 
 def render_chart(history, appid, load_id, key):

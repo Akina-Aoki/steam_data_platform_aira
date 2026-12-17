@@ -174,6 +174,12 @@ __CARD_COLORS__
 [class*="st-key-kpi_"] [data-testid="stMetricValue"] { color: white; font-family: __PIXEL__;
     font-size: 2.3rem; font-weight: 400; }
 [class*="st-key-kpi_"] svg { color: white; }
+/* The "at 16 Dec 21:00" line: big and fully white (Streamlit dims a caption), so it can be
+   read from the back of the room */
+[class*="st-key-kpi_"] [data-testid="stCaptionContainer"] { color: white; opacity: 1;
+    margin-top: -0.2rem; }
+[class*="st-key-kpi_"] [data-testid="stCaptionContainer"] p { color: white; opacity: 1;
+    font-size: 1.35rem; font-weight: 600; }
 
 /* ---- Small things that move when you point at them ---- */
 .pill { display: inline-block; transition: transform 0.12s; }

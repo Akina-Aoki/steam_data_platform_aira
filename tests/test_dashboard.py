@@ -566,10 +566,16 @@ def test_period_summary_takes_high_and_low_from_the_window_and_now_from_the_newe
     full = period_series([500, 100, 300, 200], [200, 30, 5, 0])
     window = game_page.zoom_window(full, NOW_ID, 24)  # the runs 5 and 0 hours ago
     summary = data.period_summary(full, window, NOW_ID)
-    assert summary == {"players_now": 200, "high": 300, "low": 200}
+    assert (summary["players_now"], summary["high"], summary["low"]) == (200, 300, 200)
+    # Each number says which run it comes from (Unix seconds): now, 5 hours ago, now.
+    assert summary["now_at"] == 1_800_000_000.5
+    assert summary["high_at"] == 1_800_000_000.5 - 5 * 3600
+    assert summary["low_at"] == 1_800_000_000.5
     # The whole history: the high of 200 hours ago counts, and now does not change.
     every = data.period_summary(full, game_page.zoom_window(full, NOW_ID, None), NOW_ID)
-    assert every == {"players_now": 200, "high": 500, "low": 100}
+    assert (every["players_now"], every["high"], every["low"]) == (200, 500, 100)
+    assert every["high_at"] == 1_800_000_000.5 - 200 * 3600
+    assert every["low_at"] == 1_800_000_000.5 - 30 * 3600
 
 
 def test_period_summary_keeps_a_real_zero_and_says_nothing_for_a_missing_count():
@@ -580,6 +586,7 @@ def test_period_summary_keeps_a_real_zero_and_says_nothing_for_a_missing_count()
     empty = full.iloc[0:0]
     nothing = data.period_summary(full, empty, NOW_ID)
     assert pd.isna(nothing["high"]) and pd.isna(nothing["low"])
+    assert pd.isna(nothing["high_at"]) and pd.isna(nothing["low_at"])  # no run to name
     none = period_series([None, None], [5, 0])
     assert pd.isna(data.period_summary(none, none, NOW_ID)["high"])
 
@@ -601,18 +608,28 @@ def test_the_total_heading_says_what_is_counted_all_games_or_the_picked_genre():
 
 
 def test_period_cards_name_the_period_and_say_no_data_for_a_missing_count():
-    summary = {"players_now": 7984, "high": 15229, "low": 3000}
+    at = pd.Timestamp("2026-12-16 20:00", tz="UTC").timestamp()  # 21:00 in Stockholm
+    summary = {
+        "players_now": 7984, "now_at": at, "high": 15229, "high_at": at, "low": 3000,
+        "low_at": float("nan"),
+    }
     cards = game_page.period_cards(summary, "24 h")
     assert [card[0] for card in cards] == [
         "Players now", "Highest, last 24 hours", "Lowest, last 24 hours",
     ]
     assert [card[1] for card in cards] == ["7,984", "15,229", "3,000"]
     assert "not Steam's all-time peak" in cards[1][2]  # the honest note is a hover text
+    # The last line of a card says when it happened, or nothing if there is no such run.
+    assert [card[3] for card in cards] == ["at 16 Dec 21:00", "at 16 Dec 21:00", ""]
     labels = [game_page.period_cards(summary, name)[1][0] for name in game_page.ZOOM]
     assert labels == [
         "Highest, last 24 hours", "Highest, last 7 days", "Highest, since 13 Dec",
     ]
-    none = {"players_now": None, "high": float("nan"), "low": float("nan")}
+    nan = float("nan")
+    none = {
+        "players_now": None, "now_at": nan, "high": nan, "high_at": nan, "low": nan,
+        "low_at": nan,
+    }
     assert [card[1] for card in game_page.period_cards(none, "7 days")] == ["no data"] * 3
 
 
@@ -922,7 +939,37 @@ def test_the_period_buttons_are_24_hours_7_days_and_max_and_every_one_has_card_w
     assert game_page.ZOOM[list(game_page.ZOOM)[2]] is None  # all runs since 2026-12-13
     assert list(game_page.ZOOM)[2] == game_page.MAX_PERIOD == "Max (since 13 Dec)"
     assert "48 h" not in game_page.ZOOM
-    assert list(game_page.PERIOD_TEXT) == list(game_page.ZOOM)  # one word set per button
+    # One word set per button, and the fourth button of the total (Custom) has its own.
+    assert list(game_page.PERIOD_TEXT) == list(game_page.ZOOM) + [game_page.CUSTOM]
+
+
+def test_run_options_are_the_real_runs_up_to_now_oldest_first_and_without_repeats():
+    df = period_series([1, 2, 3, 4, 5], [30, 5, 5, 0, -2])  # a repeat, and a run after now
+    runs = game_page.run_options(df, NOW_ID)
+    assert runs == sorted(set(runs)) and len(runs) == 3
+    assert runs[-1] == 1_800_000_000.5  # the newest run up to now
+
+
+def test_the_custom_range_starts_on_the_last_24_hours_and_keeps_both_ends():
+    df = period_series([10, 20, 30, 40], [100, 20, 5, 0])
+    runs = game_page.run_options(df, NOW_ID)
+    start, end = game_page.default_range(runs, NOW_ID)
+    assert (start, end) == (runs[1], runs[3])  # 20 hours ago to now
+    assert list(game_page.range_window(df, start, end)["player_count"]) == [20, 30, 40]
+    assert list(game_page.range_window(df, runs[0], runs[0])["player_count"]) == [10]
+    # Fewer runs than a day: the range starts on the first run.
+    short = period_series([1, 2], [3, 0])
+    short_runs = game_page.run_options(short, NOW_ID)
+    assert game_page.default_range(short_runs, NOW_ID)[0] == short_runs[0]
+
+
+def test_a_run_label_is_the_stockholm_time_of_the_run_and_the_custom_cards_say_so():
+    # 2026-12-16 07:00 UTC is 08:00 in Stockholm (winter time, UTC+1).
+    stamp = pd.Timestamp("2026-12-16 07:00", tz="UTC").timestamp()
+    assert game_page.run_label(stamp) == "16 Dec 08:00"
+    nan = float("nan")
+    summary = {"players_now": 1, "now_at": nan, "high": 3, "high_at": nan, "low": 2, "low_at": nan}
+    assert game_page.period_cards(summary, game_page.CUSTOM)[1][0] == "Highest, custom range"
 
 
 def test_the_genre_box_has_the_arcade_frame_and_the_cards_and_the_sheet_have_a_look_in_the_css():

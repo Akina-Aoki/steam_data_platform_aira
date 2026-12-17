@@ -210,10 +210,18 @@ def period_summary(full, window, load_id):
     now = now_seconds(load_id)
     newest = full.loc[run_seconds(full["load_id"]) == now, "player_count"]
     counts = pd.to_numeric(window["player_count"], errors="coerce")
+    nothing = float("nan")
+    seconds = run_seconds(window["load_id"])
+    has_count = counts.notna().any()
     return {
-        "players_now": newest.iloc[0] if len(newest) else float("nan"),
-        "high": counts.max() if counts.notna().any() else float("nan"),
-        "low": counts.min() if counts.notna().any() else float("nan"),
+        "players_now": newest.iloc[0] if len(newest) else nothing,
+        "now_at": now if len(newest) else nothing,
+        "high": counts.max() if has_count else nothing,
+        # the run of the highest and of the lowest (the first one if two runs are equal),
+        # so a card can say when it happened and be checked against the chart
+        "high_at": seconds[counts.idxmax()] if has_count else nothing,
+        "low": counts.min() if has_count else nothing,
+        "low_at": seconds[counts.idxmin()] if has_count else nothing,
     }
 
 

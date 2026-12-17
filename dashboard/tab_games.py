@@ -123,8 +123,8 @@ def render_total(history, shown, load_id, genre=None):
     """
     st.subheader(total_title(genre))
     total = data.total_history(history, shown["steam_appid"])
-    period = game_page.pick_period("zoom_total")
-    window = game_page.zoom_window(total, load_id, game_page.ZOOM[period])
+    period = game_page.pick_period("zoom_total", custom=True)
+    window = game_page.period_window(total, load_id, period)
     game_page.render_players(data.period_summary(total, window, load_id), period)
     game_page.draw_chart(window)
 

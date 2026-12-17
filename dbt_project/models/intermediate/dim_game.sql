@@ -26,6 +26,11 @@ final as (
         website,
         short_description,
 
+        -- Picture links (header for the game page, capsule for the table). NULL
+        -- when Steam sends none. They rarely change, so they belong here.
+        header_image_url,
+        capsule_image_url,
+
         -- These four stay lists. The genre list is split later, in the genre mart.
         developers,
         publishers,

@@ -18,6 +18,8 @@ Table dim_game {
   metacritic_score int [note: 'NULL = no score, never 0']
   website varchar
   short_description varchar
+  header_image_url varchar [note: 'Big header picture link, NULL = none']
+  capsule_image_url varchar [note: 'Small capsule picture link, NULL = none']
   developers variant [note: 'list']
   publishers variant [note: 'list']
   genres variant [note: 'list, split later in the genre mart']

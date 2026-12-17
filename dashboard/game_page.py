@@ -152,32 +152,40 @@ def render_about(profile, genres_text, appid, price):
     st.markdown(pills_html(categories, category_values, DARK, "white"), unsafe_allow_html=True)
 
 
-CARD_KEYS = ["kpi_now", "kpi_24h", "kpi_all"]  # the CSS in style.py colours these
+CARD_KEYS = ["kpi_now", "kpi_high", "kpi_low"]  # the CSS in style.py colours these
 
 
-def player_cards(row):
-    """Label, value and a hover text of the three cards. A missing count is 'no data'."""
+def period_cards(summary, period):
+    """Label, value and a hover text of the three cards for the chosen period.
+
+    `summary` comes from data.period_summary(), `period` is a key of ZOOM. Players now is the
+    newest sample whatever the period; the other two are the highest and the lowest of our
+    hourly samples inside the period. A missing count is 'no data'.
+    """
+    text = PERIOD_TEXT[period]
     return [
-        ("Players now", count_text(row["players_now"]), None),
-        (LAST_24H, count_text(row["high_24h"]), "The highest of our hourly samples."),
+        ("Players now", count_text(summary["players_now"]), "The newest hourly sample."),
         (
-            HIGHEST_ALL,
-            count_text(row["high_since"]),
-            (
-                f"The highest of our hourly samples since {TRACKING_START:%d %b}, "
-                "when the tracking started. It is not Steam's all-time peak."
-            ),
+            f"Highest, {text}",
+            count_text(summary["high"]),
+            "The highest of our hourly samples in this period. It is not Steam's all-time peak.",
+        ),
+        (
+            f"Lowest, {text}",
+            count_text(summary["low"]),
+            "The lowest of our hourly samples in this period.",
         ),
     ]
 
 
-def render_players(row):
+def render_players(summary, period):
     """Three number cards (the total players at the top of the page).
 
     Each card is a container with a key, so the CSS can give it a colour (the colours of
     the player bars of a game). Without the CSS they are plain number cards.
     """
-    for column, key, (label, value, hover) in zip(st.columns(3), CARD_KEYS, player_cards(row)):
+    cards = period_cards(summary, period)
+    for column, key, (label, value, hover) in zip(st.columns(3), CARD_KEYS, cards):
         with column.container(key=key):
             st.metric(label, value, help=hover)
 
@@ -241,7 +249,16 @@ def render_reviews(row):
         numbers.markdown(f"#### {count}")
 
 
-ZOOM = {"24 h": 24, "7 days": 7 * 24, f"Since {TRACKING_START:%d %b}": None}
+# The period buttons: the total and the chart of one game use this one list, so the names
+# can never differ. None means every run since the tracking started.
+MAX_PERIOD = f"Max (since {TRACKING_START:%d %b})"
+ZOOM = {"24 h": 24, "7 days": 7 * 24, MAX_PERIOD: None}
+# The words on the cards for each button: "Highest, last 24 hours", "Highest, since 13 Dec".
+PERIOD_TEXT = {
+    "24 h": "last 24 hours",
+    "7 days": "last 7 days",
+    MAX_PERIOD: f"since {TRACKING_START:%d %b}",
+}
 
 
 def zoom_window(df, load_id, hours):
@@ -254,14 +271,23 @@ def zoom_window(df, load_id, hours):
     return df[keep]
 
 
-def render_chart(history, appid, load_id, key):
-    """The players of one game over time, with zoom buttons like SteamDB's.
+def pick_period(key):
+    """The period buttons. Returns the picked name (a key of ZOOM).
 
-    `key` is needed because the page has two of these charts (the total and one game).
+    `key` is needed because the page has two sets of them (the total and one game).
     """
+    return st.radio("Zoom", list(ZOOM), horizontal=True, key=key, label_visibility="collapsed")
+
+
+def render_chart(history, appid, load_id, key):
+    """The players of one game over time, with the period buttons above (like SteamDB's)."""
     mine = history[history["steam_appid"] == appid]
-    choice = st.radio("Zoom", list(ZOOM), horizontal=True, key=key, label_visibility="collapsed")
-    window = zoom_window(mine, load_id, ZOOM[choice])
+    choice = pick_period(key)
+    draw_chart(zoom_window(mine, load_id, ZOOM[choice]))
+
+
+def draw_chart(window):
+    """The line chart of the runs in `window`, or a note when there is no count in it."""
     if window["player_count"].notna().any():
         runs = data.add_run_time(window)
         st.altair_chart(line_chart(runs, "player_count", "Players"))

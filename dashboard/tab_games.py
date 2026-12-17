@@ -95,17 +95,46 @@ def game_row(summary, games, appid):
     return pd.concat([mine, detail[columns]])
 
 
-def render_total(history, shown, load_id):
-    """Three cards and a chart: the players of all shown games added up inside each run."""
-    st.subheader("Total players")
+def genre_title(base, genre):
+    """A heading that says which games it is about: 'all games' or the picked genre."""
+    if genre is None:
+        return f"{base} · all games"
+    return f"{base} · {plain(genre)} genre"
+
+
+def total_title(genre):
+    return genre_title("Total players", genre)
+
+
+def ranking_title(genre):
+    return genre_title("Most played games", genre)
+
+
+def open_title(genre):
+    return genre_title("Open a game", genre)
+
+
+def render_total(history, shown, load_id, genre=None):
+    """The period buttons, three cards and a chart for the same period.
+
+    The players of all shown games are added up inside each run (never across runs). The
+    cards and the chart use the one period that was picked above them. `genre` is the picked
+    genre card (None is all games); it only changes the heading.
+    """
+    st.subheader(total_title(genre))
     total = data.total_history(history, shown["steam_appid"])
-    game_page.render_players(data.player_summary(total, load_id).iloc[0])
-    game_page.render_chart(total, 0, load_id, key="zoom_total")
+    period = game_page.pick_period("zoom_total")
+    window = game_page.zoom_window(total, load_id, game_page.ZOOM[period])
+    game_page.render_players(data.period_summary(total, window, load_id), period)
+    game_page.draw_chart(window)
 
 
-def render_ranking(shown):
-    """'Rank by' and the table of the most played games. Returns the table and the click."""
-    st.subheader("Most played games")
+def render_ranking(shown, genre=None):
+    """'Rank by' and the table of the most played games. Returns the table and the click.
+
+    `genre` is the picked genre card (None is all games); it only changes the heading.
+    """
+    st.subheader(ranking_title(genre))
     st.markdown("#### Rank by")
     choice = st.radio(
         "Rank by", list(RANK_BY), horizontal=True, label_visibility="collapsed", key="rank_by"
@@ -138,17 +167,19 @@ def render_ranking(shown):
     return table, event
 
 
-def pick_game(shown, table, event):
+def pick_game(shown, table, event, genre=None):
     """The App ID of the game to show, or None.
 
     A click on a row wins, and then there is no drop-down. With no click, the drop-down
-    "Open a game" is shown, and nothing is shown below until a game is chosen.
+    "Open a game" is shown, and nothing is shown below until a game is chosen. `genre` is the
+    picked genre card (None is all games); it only changes the heading, because the
+    drop-down lists the same games as the table.
     """
     picked = event.selection.rows
     if picked and picked[0] < len(table):
         return int(shown.loc[table.index[picked[0]], "steam_appid"])
     names = dict(zip(shown["steam_appid"].astype(int), shown["name"]))
-    st.subheader("Open a game")
+    st.subheader(open_title(genre))
     return st.selectbox(
         "Open a game",
         sorted(names, key=names.get),
@@ -218,9 +249,9 @@ def render(conn, load_id):
         st.info("No game matches this genre.")
         return
 
-    render_total(history, shown, load_id)
-    table, event = render_ranking(shown)
-    appid = pick_game(shown, table, event)
+    render_total(history, shown, load_id, genre)
+    table, event = render_ranking(shown, genre)
+    appid = pick_game(shown, table, event, genre)
     if appid is None:
         st.session_state["scrolled_to"] = None  # the next pick scrolls again
         return

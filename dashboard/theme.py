@@ -37,13 +37,20 @@ SMALL_GENRE_GAMES = 4
 # The health bar of a genre has this many blocks (one block is 10 points of positive reviews).
 HEALTH_BLOCKS = 10
 STORE_URL ="https://store.steampowered.com/app/"  # plus the App ID
-LAST_24H = "Last 24 hours highest"  # one name for the cards, the table and the radio buttons
+LAST_24H = "Last 24 hours highest"  # one name for the table, the radio buttons and the game bars
 HIGHEST_ALL = "Highest all history"  # the highest hourly sample since TRACKING_START
 COVER = "Cover"  # the header of the picture column of the ranking table
 # The top of the game box: the header picture on the left and the About block on the right.
 # 3 to 2 gives the picture 60% of the box (my word 2026-12-17: "the sizing is great, keep it").
 # Steam's header is only 460 pixels wide, so on a wide box it is enlarged and a little soft.
 GAME_COLUMNS = [3, 2]
+
+# The heading above the genre stat sheet: it names the section (my word 2026-12-17).
+SHEET_HEADING = "Overall reviews"
+
+# Under the title of the genre stat sheet: what its numbers are (the reviews of all the
+# games of the genre added together), so nobody reads them as one game's reviews.
+SHEET_NOTE = "Reviews of the whole genre: all time and the last 30 days"
 IMAGE_ROW_HEIGHT = 60  # pixels. A table row must be taller than a text row to show a picture
 # A game with no picture link shows this: a 1x1 transparent PNG, so the cell looks empty.
 # A missing link (None) would show the text "None" in the table (seen in test A1).

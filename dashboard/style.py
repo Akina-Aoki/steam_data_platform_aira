@@ -22,7 +22,7 @@ FONT = "'Fraunces', Georgia, 'Times New Roman', serif"
 PIXEL = "'Press Start 2P', 'Courier New', monospace"
 
 # The three number cards of the total. Same colours as the player bars of a game.
-CARDS = {"kpi_now": ACCENT, "kpi_24h": BLUE, "kpi_all": DARK}
+CARDS = {"kpi_now": ACCENT, "kpi_high": BLUE, "kpi_low": DARK}
 
 # Pixel art as text: '#' is a pixel. Drawn as an SVG, so the CSS needs no image file.
 INVADER = [
@@ -178,7 +178,7 @@ __CARD_COLORS__
 /* ---- Small things that move when you point at them ---- */
 .pill { display: inline-block; transition: transform 0.12s; }
 .pill:hover { transform: translateY(-3px) rotate(-2deg); }
-/* The Zoom buttons under the charts */
+/* The period buttons above the cards and the charts */
 [class*="st-key-zoom_"] label p { font-size: 1.15rem; font-weight: 600; }
 /* "Rank by": bigger choices */
 .st-key-rank_by label p { font-size: 1.3rem; font-weight: 600; }
@@ -204,7 +204,8 @@ __CARD_COLORS__
 [class*="st-key-genre_tile_few_"] { opacity: 0.55; }
 .sheet { border: 3px solid __DARK__; border-radius: 18px; padding: 1.2rem 1.6rem; margin-top: 1.2rem;
     background: __SAND__66; }
-.sheet-title { font-size: 1.6rem; font-weight: 800; color: __DARK__; margin-bottom: 0.8rem; }
+.sheet-title { font-size: 1.6rem; font-weight: 800; color: __DARK__; margin-bottom: 0.15rem; }
+.sheet-note { font-size: 1.05rem; color: __DARK__; margin-bottom: 0.8rem; }
 .sheet-row { display: grid; grid-template-columns: 9.5rem 1fr 23rem; gap: 1rem;
     align-items: center; margin: 0.7rem 0; }
 .sheet-name { font-family: __PIXEL__; font-size: 0.8rem; text-transform: uppercase; color: __DARK__; }

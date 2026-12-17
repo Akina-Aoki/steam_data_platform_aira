@@ -24,7 +24,7 @@ from fmt import (
     review_columns,
 )
 from game_page import safe
-from theme import HEALTH_BLOCKS, SMALL_GENRE_GAMES
+from theme import HEALTH_BLOCKS, SHEET_HEADING, SHEET_NOTE, SMALL_GENRE_GAMES
 
 ALL_GAMES = "All games"  # the card of no filter: the whole portfolio
 ROSTER_COLUMNS = 4  # genre buttons in a row
@@ -122,6 +122,7 @@ def stat_sheet_html(row, few):
     return (
         f"<div class='sheet'><div class='sheet-title'>"
         f"{safe(genre_tip(row.genre, row.game_count, few))}</div>"
+        f"<div class='sheet-note'>{safe(SHEET_NOTE)}</div>"
         f"{sheet_row('All time', 'all', all_time, row.total_reviews)}"
         f"{sheet_row('Last 30 days', 'recent', recent, row.recent_total)}"
         f"{change}</div>"
@@ -164,6 +165,7 @@ def render(conn, load_id, all_count):
         render_roster(roster_items(part, all_count), picked)
         if picked != ALL_GAMES:
             row = part[part["genre"] == picked]
+            st.subheader(SHEET_HEADING)
             st.markdown(
                 stat_sheet_html(next(row.itertuples()), bool(is_small(row).iloc[0])),
                 unsafe_allow_html=True,

@@ -282,6 +282,32 @@ def test_build_game_row_free_game_has_no_price():
     assert row["developers"] == []
 
 
+def test_build_game_row_keeps_the_picture_links_as_steam_sends_them():
+    base = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/281990"
+    header = f"{base}/header.jpg?t=1"
+    capsule = f"{base}/32c71374d9617534661fbfac0ac9fa6849f62215/capsule_231x87.jpg?t=1"
+    data = {
+        "steam_appid": 281990,
+        "name": "Stellaris",
+        "header_image": header,
+        "capsule_image": capsule,
+    }
+
+    row = steam.build_game_row(data, COLLECTED_AT)
+
+    assert row["header_image"] == header  # the ?t=... part is kept
+    assert row["capsule_image"] == capsule
+
+
+@pytest.mark.parametrize("missing", [{}, {"header_image": "", "capsule_image": ""}])
+def test_build_game_row_picture_links_are_none_when_missing_or_empty(missing):
+    """No link is None, never an empty text (an empty text would look like a link)."""
+    row = steam.build_game_row({"steam_appid": 1, "name": "No Picture", **missing}, COLLECTED_AT)
+
+    assert row["header_image"] is None
+    assert row["capsule_image"] is None
+
+
 # --- get_with_retry: accept_statuses --------------------------------------
 
 

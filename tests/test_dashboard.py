@@ -551,17 +551,69 @@ def test_css_colours_the_title_and_each_number_card():
     assert "__" not in css  # every placeholder is filled
 
 
-def test_player_cards_show_the_numbers_and_say_no_data_for_a_missing_count():
-    row = {"players_now": 7984, "now_hour": 11, "high_24h": 15229, "high_since": 15229}
-    cards = game_page.player_cards(row)
-    assert [card[0] for card in cards] == ["Players now", LAST_24H, HIGHEST_ALL]
-    assert cards[0][1] == "7,984"
-    assert cards[1][1] == "15,229"
-    assert "not Steam's all-time peak" in cards[2][2]  # the honest note is a hover text
-    none = {"players_now": None, "now_hour": None, "high_24h": None, "high_since": None}
-    cards = game_page.player_cards(none)
-    assert cards[0][1] == "no data"
-    assert cards[2][1] == "no data"
+def period_series(counts, hours_ago):
+    """A series of runs: the load_id of each is `hours_ago` hours before now (1_800_000_000.5)."""
+    now = 1_800_000_000
+    return pd.DataFrame(
+        {"load_id": [f"{now - h * 3600}.5" for h in hours_ago], "player_count": counts}
+    )
+
+
+NOW_ID = "1800000000.5"
+
+
+def test_period_summary_takes_high_and_low_from_the_window_and_now_from_the_newest_run():
+    full = period_series([500, 100, 300, 200], [200, 30, 5, 0])
+    window = game_page.zoom_window(full, NOW_ID, 24)  # the runs 5 and 0 hours ago
+    summary = data.period_summary(full, window, NOW_ID)
+    assert summary == {"players_now": 200, "high": 300, "low": 200}
+    # The whole history: the high of 200 hours ago counts, and now does not change.
+    every = data.period_summary(full, game_page.zoom_window(full, NOW_ID, None), NOW_ID)
+    assert every == {"players_now": 200, "high": 500, "low": 100}
+
+
+def test_period_summary_keeps_a_real_zero_and_says_nothing_for_a_missing_count():
+    full = period_series([0, 40, None], [30, 5, 0])
+    summary = data.period_summary(full, game_page.zoom_window(full, NOW_ID, None), NOW_ID)
+    assert summary["low"] == 0 and summary["high"] == 40  # a real 0 is a number
+    assert pd.isna(summary["players_now"])  # the newest run has no count: no data, not 0
+    empty = full.iloc[0:0]
+    nothing = data.period_summary(full, empty, NOW_ID)
+    assert pd.isna(nothing["high"]) and pd.isna(nothing["low"])
+    none = period_series([None, None], [5, 0])
+    assert pd.isna(data.period_summary(none, none, NOW_ID)["high"])
+
+
+def test_the_ranking_heading_says_which_games_it_lists_like_the_total_does():
+    assert tab_games.ranking_title(None) == "Most played games · all games"
+    assert tab_games.ranking_title("Strategy") == "Most played games · Strategy genre"
+    assert tab_games.open_title(None) == "Open a game · all games"
+    assert tab_games.open_title("RPG") == "Open a game · RPG genre"
+    # One rule for both headings: only the first words differ.
+    assert tab_games.genre_title("X", "RPG") == "X · RPG genre"
+
+
+def test_the_total_heading_says_what_is_counted_all_games_or_the_picked_genre():
+    assert tab_games.total_title(None) == "Total players · all games"
+    assert tab_games.total_title("Strategy") == "Total players · Strategy genre"
+    assert tab_games.total_title("Free To Play") == "Total players · Free To Play genre"
+    assert tab_games.total_title("Cash $") == "Total players · Cash \\$ genre"  # $ escaped
+
+
+def test_period_cards_name_the_period_and_say_no_data_for_a_missing_count():
+    summary = {"players_now": 7984, "high": 15229, "low": 3000}
+    cards = game_page.period_cards(summary, "24 h")
+    assert [card[0] for card in cards] == [
+        "Players now", "Highest, last 24 hours", "Lowest, last 24 hours",
+    ]
+    assert [card[1] for card in cards] == ["7,984", "15,229", "3,000"]
+    assert "not Steam's all-time peak" in cards[1][2]  # the honest note is a hover text
+    labels = [game_page.period_cards(summary, name)[1][0] for name in game_page.ZOOM]
+    assert labels == [
+        "Highest, last 24 hours", "Highest, last 7 days", "Highest, since 13 Dec",
+    ]
+    none = {"players_now": None, "high": float("nan"), "low": float("nan")}
+    assert [card[1] for card in game_page.period_cards(none, "7 days")] == ["no data"] * 3
 
 
 def test_zoom_window_keeps_the_last_hours_before_now_and_none_keeps_all_up_to_now():
@@ -650,10 +702,7 @@ def test_total_history_with_the_real_id_is_found_as_now():
     assert row["players_now"] == 9000
 
 
-def test_the_names_of_the_highs_are_the_same_on_the_cards_and_in_the_table():
-    row = {"players_now": 1, "now_hour": 1, "high_24h": 1, "high_since": 1}
-    cards = game_page.player_cards(row)
-    assert (cards[1][0], cards[2][0]) == (LAST_24H, HIGHEST_ALL)
+def test_the_names_of_the_highs_are_the_same_in_the_table_and_the_radio_buttons():
     summary = pd.DataFrame(
         {
             "name": ["A"], "genres_text": ["X"], "players_now": [1], "high_24h": [1],
@@ -744,6 +793,15 @@ def test_stat_sheet_has_a_health_bar_and_the_count_for_both_periods_and_the_chan
     all_time, recent = html.split("sheet-blocks sheet-")[1:3]
     assert all_time.count("class='on'") == 9 and recent.count("class='on'") == 6
     assert all_time.count("<i") == 10  # ten blocks, full or empty
+
+
+def test_stat_sheet_says_its_numbers_are_the_reviews_of_the_whole_genre():
+    note = "Reviews of the whole genre: all time and the last 30 days"
+    for index, few in [(0, False), (1, True), (2, True)]:
+        html = sheet_of(index, few)
+        assert f"<div class='sheet-note'>{note}</div>" in html
+        # The note sits right under the title and above the first row.
+        assert html.index("sheet-title") < html.index("sheet-note") < html.index("sheet-row")
 
 
 def test_stat_sheet_marks_a_small_genre_and_shows_a_higher_change_in_the_other_colour():
@@ -858,11 +916,13 @@ def test_the_picked_genre_filters_the_games_and_all_games_keeps_every_game():
     assert list(tab_games.filter_values(summary, "genres_text", [])["name"]) == ["A", "B", "C"]
 
 
-def test_the_chart_zoom_has_24_hours_7_days_and_since_the_tracking_started():
+def test_the_period_buttons_are_24_hours_7_days_and_max_and_every_one_has_card_words():
     assert list(game_page.ZOOM)[:2] == ["24 h", "7 days"]
     assert game_page.ZOOM["24 h"] == 24 and game_page.ZOOM["7 days"] == 7 * 24
     assert game_page.ZOOM[list(game_page.ZOOM)[2]] is None  # all runs since 2026-12-13
+    assert list(game_page.ZOOM)[2] == game_page.MAX_PERIOD == "Max (since 13 Dec)"
     assert "48 h" not in game_page.ZOOM
+    assert list(game_page.PERIOD_TEXT) == list(game_page.ZOOM)  # one word set per button
 
 
 def test_the_genre_box_has_the_arcade_frame_and_the_cards_and_the_sheet_have_a_look_in_the_css():

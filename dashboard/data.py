@@ -198,6 +198,25 @@ def player_summary(df, load_id):
     return out.reset_index()
 
 
+def period_summary(full, window, load_id):
+    """The three numbers of the Total players cards for one chosen period.
+
+    `full` is the series (total_history() or the history of one game), `window` is the part of
+    it inside the chosen period (game_page.zoom_window()). players_now is always the newest
+    run (it is now, so the period does not change it). high and low are the highest and the
+    lowest of our hourly samples inside the window: the same points the chart draws, never
+    Steam's real peak. A missing count is NaN (shown as 'no data'), a real 0 stays 0.
+    """
+    now = now_seconds(load_id)
+    newest = full.loc[run_seconds(full["load_id"]) == now, "player_count"]
+    counts = pd.to_numeric(window["player_count"], errors="coerce")
+    return {
+        "players_now": newest.iloc[0] if len(newest) else float("nan"),
+        "high": counts.max() if counts.notna().any() else float("nan"),
+        "low": counts.min() if counts.notna().any() else float("nan"),
+    }
+
+
 def total_history(history, appids):
     """Total players per run for the games in `appids`, as one pseudo game "All games".
 

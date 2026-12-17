@@ -66,6 +66,10 @@ models:
         description: Price after discount in euros. NULL when Steam sends no price.
       - name: release_date
         description: Release date as a date. NULL for unreleased games.
+      - name: header_image_url
+        description: Link of the big header picture (460x215), as Steam sends it. NULL when Steam sends none, and for runs before 2026-12-16 15:00.
+      - name: capsule_image_url
+        description: Link of the small capsule picture (231x87), as Steam sends it. NULL when Steam sends none, and for runs before 2026-12-16 15:00.
 
   - name: stg_steam__review_summary
     # This description appears in dbt documentation.

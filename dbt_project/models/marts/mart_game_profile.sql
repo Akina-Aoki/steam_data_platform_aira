@@ -3,8 +3,14 @@
 --
 -- WHAT IT GIVES YOU
 -- The small "info card" of a game: its website, a short description, its
--- Steam categories and its release year. One row per game, nothing about prices,
--- reviews or players (those change every run and live in mart_game_detail).
+-- Steam categories, its release year and the links of its two pictures. One row
+-- per game, nothing about prices, reviews or players (those change every run and
+-- live in mart_game_detail).
+--
+-- WHY THE PICTURE LINKS ARE HERE AND NOT IN mart_game_detail
+-- That mart has one row per game per run, so the same link would be repeated
+-- every hour for 81 games. Here a link is stored once per game. We store the
+-- link (text), not the picture: the browser loads it from Steam's server.
 --
 -- WHY IT IS A SEPARATE MART
 -- The dashboard may only read the MARTS schema. These columns sat in dim_game,
@@ -30,6 +36,12 @@ final as (
         name,
         website,
         short_description,
+
+        -- Picture links, as Steam sends them. The header (460x215) is for the game
+        -- page, the capsule (231x87) for the ranking table. NULL means Steam sent
+        -- none: the dashboard then shows no picture.
+        header_image_url,
+        capsule_image_url,
 
         -- The list comes as JSON. ["Single-player", "Steam Achievements"] becomes
         -- Single-player, Steam Achievements. The same pattern as genres_text in dim_game.

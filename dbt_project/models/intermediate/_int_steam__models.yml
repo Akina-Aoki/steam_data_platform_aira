@@ -50,6 +50,10 @@ models:
         description: Metacritic critic score, 0 to 100. NULL when Steam shows no score, never 0.
       - name: genres_text
         description: Genres as readable text, for example Indie, Simulation, Strategy.
+      - name: header_image_url
+        description: Link of the big header picture (460x215) of the game's newest row. NULL when Steam sends none.
+      - name: capsule_image_url
+        description: Link of the small capsule picture (231x87) of the game's newest row. NULL when Steam sends none.
 
 
   - name: fact_game_snapshot

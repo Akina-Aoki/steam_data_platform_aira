@@ -28,6 +28,13 @@ renamed_staging as (
         {{ decode_html_entities('short_description') }} as short_description,
         website,
 
+        -- Picture links, kept as Steam sends them (Stage 3). NULL for a game with
+        -- no picture, and for every run before 2026-12-16 15:00 (the first run
+        -- that kept them). The big header is for the game page, the small capsule
+        -- for the ranking table.
+        header_image as header_image_url,
+        capsule_image as capsule_image_url,
+
         release_date_text,
         try_to_date(release_date_text, 'DD MON, YYYY') as release_date,
 

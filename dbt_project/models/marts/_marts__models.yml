@@ -119,7 +119,7 @@ models:
 
   - name: mart_game_profile
     description: >
-      (Business): The small info card of a game: its website, a short description, its Steam categories and its release year.
+      (Business): The small info card of a game: its website, a short description, its Steam categories, its release year and the links of its two pictures.
       (Technical): One row per game, from the newest row of each game (int_steam__games_latest).
       It does not change from run to run, so it has no load_id. The category list is readable text.
       A missing value stays NULL, never an empty text.
@@ -129,6 +129,22 @@ models:
       - dbt_utils.equal_rowcount:
           arguments:
             compare_model: ref('dim_game')
+
+      # A picture link, if there is one, must start with https://. Only a warning: one
+      # odd game must not stop the hourly dbt build. NULL is allowed (no picture), so
+      # there is no not_null test.
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "left(header_image_url, 8) = 'https://'"
+          config:
+            severity: warn
+            where: "header_image_url is not null"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "left(capsule_image_url, 8) = 'https://'"
+          config:
+            severity: warn
+            where: "capsule_image_url is not null"
 
     columns:
       - name: steam_appid
@@ -147,6 +163,12 @@ models:
 
       - name: short_description
         description: Short description of the game, with HTML characters decoded.
+
+      - name: header_image_url
+        description: Link of the big header picture (460x215), for the game page. NULL when Steam sends none, never an empty text.
+
+      - name: capsule_image_url
+        description: Link of the small capsule picture (231x87), for the ranking table. NULL when Steam sends none, never an empty text.
 
       - name: categories_text
         description: Steam categories as text, for example Single-player, Steam Achievements. NULL when there are none.

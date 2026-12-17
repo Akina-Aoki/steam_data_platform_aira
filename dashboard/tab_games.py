@@ -14,10 +14,13 @@ import header
 import scroll
 from fmt import count_text, plain, price_text
 from theme import (
+    COVER,
     DESCRIPTION,
     HIGHEST_ALL,
+    IMAGE_ROW_HEIGHT,
     LAST_24H,
     NO_DATA,
+    NO_PICTURE,
     PAGE_ID,
     PAGE_TITLE,
     TRACKING_START,
@@ -38,6 +41,10 @@ def ranking_table(summary, rank_by="players_now"):
     A game with no count in that column is not ranked and not shown as 0. A real 0 is
     ranked (last). The numbers are shown as text, so a missing number says `no data`
     (a number column would show None). The order is set here, not by a click on a header.
+
+    If `summary` has the picture links (data.with_images), the small capsule picture of the
+    game comes right after the rank. A game with no link gets a transparent picture, so the
+    cell looks empty (a missing link would show the text "None").
     """
     ranked = summary.dropna(subset=[rank_by]).sort_values(
         [rank_by, "name"], ascending=[False, True]
@@ -46,13 +53,17 @@ def ranking_table(summary, rank_by="players_now"):
     def text(column):
         return ranked[column].map(count_text)
 
-    columns = {
-        "Rank": range(1, len(ranked) + 1),
-        "Game": ranked["name"],
-        "Players now": text("players_now"),
-        LAST_24H: text("high_24h"),
-        HIGHEST_ALL: text("high_since"),
-    }
+    columns = {"Rank": range(1, len(ranked) + 1)}
+    if "capsule_image_url" in ranked.columns:
+        columns[COVER] = ranked["capsule_image_url"].map(lambda link: link or NO_PICTURE)
+    columns.update(
+        {
+            "Game": ranked["name"],
+            "Players now": text("players_now"),
+            LAST_24H: text("high_24h"),
+            HIGHEST_ALL: text("high_since"),
+        }
+    )
     columns["Counted at hour"] = text("now_hour")
     columns["Genres"] = ranked["genres_text"].fillna(NO_DATA)
     return pd.DataFrame(columns)
@@ -100,21 +111,29 @@ def render_ranking(shown):
     )
     table = ranking_table(shown, RANK_BY[choice])
     note = "The highest of our hourly samples"
-    event = st.dataframe(
-        table,
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key="ranking",
-        column_config={
-            LAST_24H: st.column_config.TextColumn(LAST_24H, help=note + "."),
-            HIGHEST_ALL: st.column_config.TextColumn(
-                HIGHEST_ALL,
-                help=f"{note} since {TRACKING_START:%d %b}, when the tracking started. "
-                "It is not Steam's all-time peak.",
-            ),
-        },
-    )
+    column_config = {
+        LAST_24H: st.column_config.TextColumn(LAST_24H, help=note + "."),
+        HIGHEST_ALL: st.column_config.TextColumn(
+            HIGHEST_ALL,
+            help=f"{note} since {TRACKING_START:%d %b}, when the tracking started. "
+            "It is not Steam's all-time peak.",
+        ),
+    }
+    if COVER in table.columns:
+        column_config[COVER] = st.column_config.ImageColumn(COVER, width="medium")
+    settings = {
+        "hide_index": True,
+        "on_select": "rerun",
+        "selection_mode": "single-row",
+        "key": "ranking",
+        "column_config": column_config,
+    }
+    try:
+        # A taller row, so the picture can be seen (it works in Streamlit 1.66 and, in the
+        # Snowflake check of A11, in 1.52.2).
+        event = st.dataframe(table, row_height=IMAGE_ROW_HEIGHT, **settings)
+    except TypeError:  # a Streamlit without row_height: the table still works, only smaller
+        event = st.dataframe(table, **settings)
     return table, event
 
 
@@ -147,6 +166,8 @@ def render_game(conn, history, shown, appid, load_id):
         st.title(plain(row["name"]), anchor=GAME_ANCHOR)
         if bool(row["coming_soon"]):
             st.caption("Not released yet.")
+        # The picture link is already in the row (it came with the table, no second query).
+        game_page.render_picture(row.get("header_image_url"), row["name"])
         game_page.render_players_panel(row, history, appid, load_id, key="zoom_game")
         game_page.render_reviews(row)
         game_page.render_about(
@@ -173,7 +194,8 @@ def render(conn, load_id):
     if history.empty:
         st.warning(f"No runs since {TRACKING_START:%Y-%m-%d}.")
         return
-    summary = data.player_summary(history, load_id)
+    # One row per game, with the picture links added (the same rows, the same order).
+    summary = data.with_images(data.player_summary(history, load_id), data.game_images(conn))
 
     # The picked genre card is the one filter of the page (None is all games).
     genre = genre_cards.render(conn, load_id, len(data.games(conn, load_id)))

@@ -19,6 +19,8 @@ from theme import (
     HIGHEST_ALL,
     LAST_24H,
     NO_DATA,
+    PICTURE_MIN_WIDTH,
+    PICTURE_WIDTH_PERCENT,
     SAND,
     STORE_URL,
     TRACKING_START,
@@ -57,6 +59,34 @@ def value_lists(profile, genres_text):
 def safe(text):
     """Text for inside our own HTML: no tags, and no $ (Streamlit would read it as a formula)."""
     return html.escape(str(text)).replace("$", "&#36;")
+
+
+def picture_html(link, name):
+    """The big header picture of a game as an <img>, or "" when there is no usable link.
+
+    A missing link (None, NaN, an empty text) or a link that is not https gives "", so the page
+    shows no picture and no empty space. The link and the name are escaped, so neither can
+    break the page. The picture takes PICTURE_WIDTH_PERCENT of the box (but never less than
+    PICTURE_MIN_WIDTH pixels, or the whole box when that is narrower) and keeps its shape.
+    """
+    if pd.isna(link) or not str(link).strip().startswith("https://"):
+        return ""
+    return (
+        f"<img src='{safe(str(link).strip())}' alt='{safe(name)}' "
+        f"style='display:block;width:{PICTURE_WIDTH_PERCENT}%;"
+        f"min-width:min({PICTURE_MIN_WIDTH}px,100%);height:auto;"
+        # object-fit:cover makes the picture fill its whole box. Without it the page's
+        # CSS drew the picture at its natural size in the middle, with blank space around.
+        f"object-fit:cover;"
+        f"border-radius:14px;margin:0.2rem 0 1rem 0;'>"
+    )
+
+
+def render_picture(link, name):
+    """Show the header picture of the game under its title. No link: nothing is shown."""
+    picture = picture_html(link, name)
+    if picture:
+        st.markdown(picture, unsafe_allow_html=True)
 
 
 def tile_html(label, value, color):

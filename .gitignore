@@ -251,3 +251,6 @@ dagster_home/*
 
 # Dagster temporary home (made when DAGSTER_HOME is not set)
 .tmp_dagster_home_*/
+
+# assets
+assets/

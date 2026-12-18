@@ -109,3 +109,35 @@ def test_job_skips_dbt_when_the_load_failed(monkeypatch, patch_run):
 
     assert not result.success
     assert calls == []
+
+
+def test_ingest_job_loads_and_does_not_run_dbt(monkeypatch, patch_run):
+    """The hourly job: a good load, and dbt build must NOT run."""
+    monkeypatch.setattr(ops, "run_steam_pipeline", lambda: FakeLoadInfo())
+    calls = patch_run(FakeCompleted())
+
+    result = definitions.hourly_ingest_job.execute_in_process()
+
+    assert result.success
+    assert calls == []
+
+
+def test_daily_dbt_job_runs_dbt_and_does_not_load(monkeypatch, patch_run):
+    """The daily job: dbt build runs once, and nothing is loaded."""
+
+    def no_load():
+        raise AssertionError("the daily dbt job must not load data")
+
+    monkeypatch.setattr(ops, "run_steam_pipeline", no_load)
+    calls = patch_run(FakeCompleted())
+
+    result = definitions.daily_dbt_job.execute_in_process()
+
+    assert result.success
+    assert len(calls) == 1
+
+
+def test_schedules_point_to_the_right_jobs():
+    """The hourly schedule loads, the daily schedule runs dbt."""
+    assert definitions.hourly_steam_schedule.job_name == "hourly_ingest_job"
+    assert definitions.daily_dbt_schedule.job_name == "daily_dbt_job"

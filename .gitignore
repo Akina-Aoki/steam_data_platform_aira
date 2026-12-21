@@ -254,3 +254,5 @@ dagster_home/*
 
 # assets
 assets/
+
+scratch/video

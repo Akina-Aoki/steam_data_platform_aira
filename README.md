@@ -6,14 +6,6 @@ This is a student project in data engineering. I wrote the docs as I went, so ev
 
 **This is an independent student project that uses public Steam data, and it is not affiliated with, endorsed by or connected to Paradox Interactive or Valve.**
 
-## Pipelines
-
-- **Collects** the Steam Store details, review counts, current players, recent reviews and achievements for 81 games.
-- **Loads** the raw data into Snowflake with dlt, and keeps every run, so the history grows by one snapshot per hour.
-- **Transforms** the raw tables with dbt in three layers (staging, intermediate and marts) and tests them.
-- **Schedules** the whole run every hour with Dagster.
-- **Shows** the results in Paradox Performance, a Streamlit app with a games page and genre cards.
-
 ## Architecture
 
 <p align="center">
@@ -24,7 +16,19 @@ This is a student project in data engineering. I wrote the docs as I went, so ev
 
 The picture reads from the left to the right, and the moving dashes show the way the data goes. Steam is the source, dlt loads it into Snowflake, dbt shapes it, and the dashboard reads the marts at the end. Dagster is the pink box at the bottom, because it does not hold any data. It only starts the ingestion and then the dbt build, one after the other. A light moves through the boxes in the same order as a real run: schedule, ingestion, dbt, dashboard.
 
-Click the picture to open it at full size.
+## Pipelines
+
+- **Collects** the Steam Store details, review counts, current players, recent reviews and achievements for 81 games.
+- **Loads** the raw data into Snowflake with dlt, and keeps every run, so the history grows by one snapshot per hour.
+- **Transforms** the raw tables with dbt in three layers (staging, intermediate and marts) and tests them.
+- **Schedules** the whole run every hour with Dagster.
+- **Shows** the results in Paradox Performance, a Streamlit app with a games page and genre cards.
+
+
+
+## Project Video
+
+[![Project video](https://img.youtube.com/vi/4WTdLjIoy1w/hqdefault.jpg)](https://youtu.be/4WTdLjIoy1w)
 
 ## Project folders
 
